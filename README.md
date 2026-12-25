@@ -9,7 +9,7 @@
 طراحی‌شده با زبان بصری **Glassmorphism** واقعی، هاله‌ی رنگی پویای هم‌رنگ با کاور هر آهنگ (**Adaptive Ambient Aurora**)، موتور بومی کشف خودکار و سپر جلوگیری از تکرار، ویجت شیشه‌ای صفحه اصلی، کنترل پخش در نوتیفیکیشن و دریافت آنلاین متن آهنگ.
 
 <p>
-  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/latest">
+  <a href="https://github.com/poryarastegar813-boop/sona-music/raw/apk-releases/Sona-v1.1.0-signed.apk">
     <img src="https://img.shields.io/badge/دانلود_APK_امضاشده-v1.1.0-6C63FF?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
   </a>
   <img src="https://img.shields.io/badge/Android-7.0_→_16-2CE3B5?style=for-the-badge&logo=android&logoColor=white" alt="Android 7-16" />
@@ -75,7 +75,7 @@
 
 ## نصب سریع (APK رسمی و امضاشده)
 
-1. به بخش **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/latest)** بروید و فایل **`Sona-v1.1.0-signed.apk`** را دانلود کنید.
+1. فایل امضاشده **[`Sona-v1.1.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/raw/apk-releases/Sona-v1.1.0-signed.apk)** را دانلود کنید (یا توضیحات کامل نسخه را در بخش **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/tag/v1.1.0)** ببینید).
 2. روی فایل APK بزنید و مجوز نصب برنامه (`Install unknown apps`) را در صورت نیاز فعال کنید.
 3. پس از ورود به برنامه، از تب **پایش (آیکون سپر)** دکمه‌ی **«اسکن عمیق حافظه»** را لمس کرده و مجوز دسترسی به فایل‌های صوتی را تأیید کنید.
 4. برای اضافه‌کردن ویجت، انگشت خود را روی صفحه اصلی گوشی نگه دارید، وارد بخش **Widgets** شوید و **Sona Player** را روی صفحه بکشید.

@@ -47,17 +47,30 @@ class _LiquidShaderHostState extends State<_LiquidShaderHost>
     with SingleTickerProviderStateMixin {
   static ui.FragmentProgram? _cachedProgram;
   static bool _loadAttempted = false;
+  static const double _maxTargetSide = 420.0;
 
   late final AnimationController _timeCtrl;
   ui.FragmentShader? _shader;
+  ui.Image? _frameImage;
+  bool _renderInFlight = false;
+  bool _disposed = false;
+  Size _lastLogicalSize = Size.zero;
+  double _lastRenderedTime = -1;
+  Color _lastPrimary = Colors.transparent;
+  Color _lastSecondary = Colors.transparent;
+  double _lastStrength = -1;
+  double _lastMode = -1;
+
+  late final _LiquidImagePainter _painter;
 
   @override
   void initState() {
     super.initState();
+    _painter = _LiquidImagePainter();
     _timeCtrl = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 24),
-    );
+    )..addListener(_onTick);
     if (widget.animate && SonaGlassConfig.isForeground) _timeCtrl.repeat();
     _ensureShader();
   }
@@ -66,7 +79,8 @@ class _LiquidShaderHostState extends State<_LiquidShaderHost>
     if (kIsWeb) return;
     if (_cachedProgram != null) {
       if (mounted) {
-        setState(() => _shader = _cachedProgram!.fragmentShader());
+        _shader = _cachedProgram!.fragmentShader();
+        _scheduleRender(force: true);
       }
       return;
     }
@@ -76,9 +90,92 @@ class _LiquidShaderHostState extends State<_LiquidShaderHost>
       final prog = await ui.FragmentProgram.fromAsset('shaders/liquid_glass.frag');
       _cachedProgram = prog;
       if (mounted) {
-        setState(() => _shader = prog.fragmentShader());
+        _shader = prog.fragmentShader();
+        _scheduleRender(force: true);
       }
     } catch (_) {}
+  }
+
+  void _onTick() {
+    _scheduleRender(force: false);
+  }
+
+  void _scheduleRender({required bool force}) {
+    if (_disposed || !mounted || _renderInFlight) return;
+    final shader = _shader;
+    if (shader == null || !SonaGlassConfig.shaderEnabled) return;
+    if (_lastLogicalSize.isEmpty) return;
+
+    final mode = SonaGlassConfig.modeValue;
+    final t = _timeCtrl.value * 24.0;
+    final paramsChanged = _lastPrimary != widget.primary ||
+        _lastSecondary != widget.secondary ||
+        _lastStrength != widget.strength ||
+        _lastMode != mode;
+
+    // Skip redundant shader runs when paused and params unchanged
+    if (!force && !paramsChanged && (t - _lastRenderedTime).abs() < 0.032) {
+      return;
+    }
+
+    _lastRenderedTime = t;
+    _lastPrimary = widget.primary;
+    _lastSecondary = widget.secondary;
+    _lastStrength = widget.strength;
+    _lastMode = mode;
+
+    final aspect = _lastLogicalSize.width / max(1.0, _lastLogicalSize.height);
+    final int tw;
+    final int th;
+    if (aspect < 1.0) {
+      th = _maxTargetSide.round();
+      tw = max(1, (th * aspect).round());
+    } else {
+      tw = _maxTargetSide.round();
+      th = max(1, (tw / max(0.01, aspect)).round());
+    }
+
+    // Upload uniforms once per frame (CPU-precomputed phases eliminate millions of GPU trig ops!)
+    shader.setFloat(0, 1.0 / tw);
+    shader.setFloat(1, 1.0 / th);
+    shader.setFloat(2, 0.16 + 0.06 * sin(t * 0.28)); // uPoolA.x
+    shader.setFloat(3, 0.14); // uPoolA.y
+    shader.setFloat(4, 0.84 - 0.06 * cos(t * 0.24)); // uPoolB.x
+    shader.setFloat(5, 0.78); // uPoolB.y
+    shader.setFloat(6, t * 0.52); // uCausticPhase.x
+    shader.setFloat(7, t * 0.40); // uCausticPhase.y
+    shader.setFloat(8, t * 0.34); // uCausticWave2
+    shader.setFloat(9, widget.primary.r);
+    shader.setFloat(10, widget.primary.g);
+    shader.setFloat(11, widget.primary.b);
+    shader.setFloat(12, widget.secondary.r);
+    shader.setFloat(13, widget.secondary.g);
+    shader.setFloat(14, widget.secondary.b);
+    shader.setFloat(15, widget.strength);
+    shader.setFloat(16, mode);
+
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    final paint = ui.Paint()..shader = shader;
+    canvas.drawRect(ui.Rect.fromLTWH(0, 0, tw.toDouble(), th.toDouble()), paint);
+    final picture = recorder.endRecording();
+
+    _renderInFlight = true;
+    picture.toImage(tw, th).then((nextImage) {
+      picture.dispose();
+      if (_disposed || !mounted) {
+        nextImage.dispose();
+        return;
+      }
+      final prev = _frameImage;
+      _frameImage = nextImage;
+      _painter.setImage(nextImage);
+      prev?.dispose();
+      _renderInFlight = false;
+    }).catchError((_) {
+      picture.dispose();
+      _renderInFlight = false;
+    });
   }
 
   @override
@@ -90,84 +187,97 @@ class _LiquidShaderHostState extends State<_LiquidShaderHost>
     } else if (!shouldRun && _timeCtrl.isAnimating) {
       _timeCtrl.stop();
     }
+    _scheduleRender(force: true);
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    _timeCtrl.removeListener(_onTick);
     _timeCtrl.dispose();
+    _painter.setImage(null);
+    _painter.dispose();
+    _frameImage?.dispose();
+    _frameImage = null;
     _shader?.dispose();
+    _shader = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final shader = _shader;
-    if (shader == null || !SonaGlassConfig.shaderEnabled) {
+    if (!SonaGlassConfig.shaderEnabled || kIsWeb) {
       return const SizedBox.shrink();
     }
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _timeCtrl,
-        builder: (_, _) => CustomPaint(
-          painter: _LiquidShaderPainter(
-            shader: shader,
-            time: _timeCtrl.value * 24.0,
-            primary: widget.primary,
-            secondary: widget.secondary,
-            strength: widget.strength,
-            mode: SonaGlassConfig.modeValue,
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final nextSize = constraints.biggest;
+        if (nextSize != _lastLogicalSize && !nextSize.isEmpty) {
+          _lastLogicalSize = nextSize;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _scheduleRender(force: true);
+          });
+        } else {
+          // Ensure immediate update if glass material mode changed externally
+          if (_lastMode != SonaGlassConfig.modeValue) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _scheduleRender(force: true);
+            });
+          }
+        }
+        return RepaintBoundary(
+          child: CustomPaint(
+            isComplex: false,
+            willChange: widget.animate && SonaGlassConfig.isForeground,
+            painter: _painter,
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-class _LiquidShaderPainter extends CustomPainter {
-  final ui.FragmentShader shader;
-  final double time;
-  final Color primary;
-  final Color secondary;
-  final double strength;
-  final double mode;
+/// Ultra-cheap hardware bilinear upscaler drawing the cached ~420px shader image full-screen.
+/// Zero fragment shader executions during scroll, tab switches, or dock blur passes!
+class _LiquidImagePainter extends CustomPainter {
+  ui.Image? _image;
+  final Paint _paint = Paint()
+    ..blendMode = BlendMode.screen
+    ..filterQuality = FilterQuality.medium;
+  int _version = 0;
 
-  _LiquidShaderPainter({
-    required this.shader,
-    required this.time,
-    required this.primary,
-    required this.secondary,
-    required this.strength,
-    required this.mode,
-  });
+  final _notifier = ValueNotifier<int>(0);
+
+  _LiquidImagePainter() : super();
+
+  @override
+  void addListener(VoidCallback listener) => _notifier.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _notifier.removeListener(listener);
+
+  void dispose() => _notifier.dispose();
+
+  void setImage(ui.Image? image) {
+    _image = image;
+    _version++;
+    _notifier.value = _version;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    shader.setFloat(0, size.width);
-    shader.setFloat(1, size.height);
-    shader.setFloat(2, time);
-    shader.setFloat(3, primary.r);
-    shader.setFloat(4, primary.g);
-    shader.setFloat(5, primary.b);
-    shader.setFloat(6, secondary.r);
-    shader.setFloat(7, secondary.g);
-    shader.setFloat(8, secondary.b);
-    shader.setFloat(9, strength);
-    shader.setFloat(10, mode);
-    canvas.drawRect(
+    final img = _image;
+    if (img == null) return;
+    canvas.drawImageRect(
+      img,
+      Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
       Offset.zero & size,
-      Paint()
-        ..shader = shader
-        ..blendMode = BlendMode.screen,
+      _paint,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _LiquidShaderPainter old) =>
-      old.time != time ||
-      old.primary != primary ||
-      old.secondary != secondary ||
-      old.strength != strength ||
-      old.mode != mode;
+  bool shouldRepaint(covariant _LiquidImagePainter old) => old._version != _version;
 }
 
 /// Real-wallpaper atmospheric stage with single cached subtle blur & GLSL caustic shimmer.

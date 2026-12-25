@@ -1,7 +1,7 @@
 name: sona_music
-description: "Sona (سُنا) — Commercial Semi-Jelly Liquid Glass Music Player for Android & Xiaomi HyperOS 3+"
+description: "Sona (سُنا) — Open-Source Liquid Glass & Soft Opal Music Player for Android"
 publish_to: 'none'
-version: 3.1.0+8
+version: 3.1.1+9
 
 environment:
   sdk: ^3.14.0

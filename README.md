@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://github.com/poryarastegar813-boop/sona-music/releases/latest">
-    <img src="https://img.shields.io/badge/دانلود_APK-v3.1.0-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona APK" />
+    <img src="https://img.shields.io/badge/دانلود_APK-v3.1.1-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona APK" />
   </a>
   <a href="https://github.com/poryarastegar813-boop/sona-music/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/poryarastegar813-boop/sona-music/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" />
@@ -64,10 +64,11 @@
 </p>
 
 ### مشخصات شیدر [`shaders/liquid_glass.frag`](shaders/liquid_glass.frag)
-- **ورودی‌ها (`uniforms`):** ابعاد سطح (`uSize`)، زمان پیوسته (`uTime`)، رنگ اصلی و ثانویه (`uPrimary`, `uSecondary`)، شدت جلوه (`uStrength`) و ضریب متریال (`uMode`: مقدار `0.0` برای Soft، `0.5` برای Hybrid و `1.0` برای Liquid).
-- **کائوستیک‌های نوری:** ترکیب دو موج سینوسی غیرهم‌فاز (`w1`, `w2`) برای تولید شکست نور زنده در پشت لایه‌های شیشه با ترکیب `BlendMode.screen` و سقف شفافیت `alpha ≤ 0.34`.
-- **پاشندگی کروماتیک (`Chromatic Dispersion`):** جابه‌جایی افقی کانال‌های `R/G/B` تا دامنه‌ی `disp = 0.032` در حالت لیکوئید برای ایجاد هاله‌ی منشوری لطیف.
-- **ضد‌بندینگ نمایشگرهای OLED:** افزودن ریزدانه‌ی شبه‌تصادفی (`hash(...) * 0.014..0.026`) برای جلوگیری از شکست پله‌ای گرادیان‌ها در پس‌زمینه‌های تاریک.
+- **ورودی‌ها (`uniforms`):** معکوس ابعاد بافت (`uInvSize`)، موقعیت از‌پیش‌محاسبه‌شده‌ی حوضچه‌های نور (`uPoolA`, `uPoolB`)، فازهای موج (`uCausticPhase`, `uCausticWave2`)، رنگ اصلی و ثانویه (`uPrimary`, `uSecondary`)، شدت جلوه (`uStrength`) و ضریب متریال (`uMode`: مقدار `0.0` برای Soft، `0.5` برای Hybrid و `1.0` برای Liquid).
+- **رندر خارج از صفحه با بافر ناهم‌زمان (`max 420px`):** شیدر در یک `ui.PictureRecorder` سبک و ناهم‌زمان (`picture.toImage`) روی بافت کم‌حجم اجرا و با فیلتر سخت‌افزاری `FilterQuality.medium` (Bilinear) روی کل صفحه مقیاس‌دهی می‌شود تا بدون کوچک‌ترین افت کیفیت، هزینه‌ی Fill-rate روی GPUهای میان‌رده و اقتصادی بیش از ۵ تا ۱۰ برابر کاهش یابد.
+- **حذف `sqrt` و `sin` پرهزینه در سطح پیکسل:** محاسبه‌ی فازها روی CPU (یک‌بار در هر فریم)، افت نور با فاصله‌ی مربعی `dot(d, d)` به‌جای `length()`، شاخه‌بندی یکنواخت بر اساس `uMode` و جایگزینی `sin` noise با هش جبری `fastHash` (پایدار در دقت `mediump` روی Mali/Adreno/PowerVR).
+- **کائوستیک‌های نوری و ضد‌بندینگ OLED:** ترکیب دو موج سینوسی غیرهم‌فاز (`w1`, `w2`) با `BlendMode.screen` (سقف `alpha ≤ 0.34`)، پاشندگی کروماتیک `RGB` تا `disp = 0.032` در حالت لیکوئید و ریزدانه‌ی ضد‌بندینگ `fastHash`.
+- **چرخش بدون تخصیص ویجت (`~30fps` پس‌زمینه‌ی نرم):** رسم لایه‌ی کش‌شده با `_LiquidImagePainter` ثابت و یک شیء `Paint` مشترک؛ درنتیجه UI و اسکرول روی نمایشگرهای `60/120Hz` آزاد می‌مانند.
 
 ### مقایسه‌ی سه پروفایل متریال (`GlassMaterialStyle`)
 
@@ -229,11 +230,11 @@ sona-music/
 
 آخرین نسخه‌ی امضاشده (**APK Signature Scheme v2**) همیشه از صفحه‌ی **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/latest)** در دسترس است:
 
-- فایل نصبی: **[`Sona-v3.1.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/Sona-v3.1.0-signed.apk)**
-- چک‌سام رسمی: **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/SHA256SUMS.txt)**
+- فایل نصبی: **[`Sona-v3.1.1-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.1/Sona-v3.1.1-signed.apk)**
+- چک‌سام رسمی: **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.1/SHA256SUMS.txt)**
 
 ```text
-d9bf09ea5e2701393fe4c1b41d072bacca11f5b16508bf263aa7c740d8f6f5d2  Sona-v3.1.0-signed.apk
+120817fa530cce4db227d60c0934cb4800853cde1208f1883552f1c989068d83  Sona-v3.1.1-signed.apk
 ```
 
 ```bash

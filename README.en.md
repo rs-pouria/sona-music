@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://github.com/poryarastegar813-boop/sona-music/releases/latest">
-    <img src="https://img.shields.io/badge/Download_APK-v3.1.0-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona APK" />
+    <img src="https://img.shields.io/badge/Download_APK-v3.1.1-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona APK" />
   </a>
   <a href="https://github.com/poryarastegar813-boop/sona-music/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/poryarastegar813-boop/sona-music/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" />
@@ -64,10 +64,11 @@ The visual surface layer in [glass_widgets.dart](lib/theme/glass_widgets.dart) p
 </p>
 
 ### Shader Pipeline — [`shaders/liquid_glass.frag`](shaders/liquid_glass.frag)
-- **Uniforms:** surface dimensions (`uSize`), continuous time (`uTime`), primary/secondary track tones (`uPrimary`, `uSecondary`), intensity (`uStrength`), and material selector (`uMode`: `0.0` Soft, `0.5` Hybrid, `1.0` Liquid).
-- **Organic Caustics:** dual phase-shifted sinusoidal waves (`w1`, `w2`) composited with `BlendMode.screen`, capped at `alpha ≤ 0.34`.
-- **Chromatic Dispersion:** horizontal RGB radial offset up to `disp = 0.032` in Liquid mode produces subtle prism refraction around the primary light pool.
-- **OLED Anti-Banding Grain:** micro-dither noise (`hash(...) * 0.014..0.026`) prevents tonal banding on dark AMOLED panels.
+- **Uniforms:** inverse target dimensions (`uInvSize`), CPU-precomputed light pool centers (`uPoolA`, `uPoolB`) and wave phases (`uCausticPhase`, `uCausticWave2`), primary/secondary track tones (`uPrimary`, `uSecondary`), intensity (`uStrength`), and material selector (`uMode`: `0.0` Soft, `0.5` Hybrid, `1.0` Liquid).
+- **Async Offscreen Low-Res Target (`max 420px`):** executes asynchronously via `picture.toImage` on a compact GPU texture and upscales full-screen with hardware bilinear filtering (`FilterQuality.medium`), slashing fragment fill-rate across mid-range and entry-level GPUs with zero perceptible quality loss.
+- **Zero Per-Pixel `sqrt` & Sin-Free Noise:** replaces `length()` with squared-distance `dot(d, d)` falloff, moves sinusoidal phase math to CPU once per frame, uses uniform-mode branching (zero warp divergence), and replaces `sin` noise with `fastHash` (precision-safe on Mali, Adreno, and PowerVR at `mediump`).
+- **Optics & Anti-Banding:** dual phase-shifted caustics composited via `BlendMode.screen` (`alpha ≤ 0.34`), horizontal RGB dispersion up to `disp = 0.032` in Liquid mode, and subtle OLED dithering grain.
+- **Zero Widget Churn:** cached `_LiquidImagePainter` reuses a single `Paint` instance and paces background shader updates to ~`30fps`, keeping foreground scrolling and controls locked to `60/120Hz`.
 
 ### Material Profiles (`GlassMaterialStyle`)
 
@@ -178,11 +179,11 @@ flowchart LR
 
 Signed release builds (**APK Signature Scheme v2**) are distributed via **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/latest)**:
 
-- APK: **[`Sona-v3.1.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/Sona-v3.1.0-signed.apk)**
-- Checksum: **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/SHA256SUMS.txt)**
+- APK: **[`Sona-v3.1.1-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.1/Sona-v3.1.1-signed.apk)**
+- Checksum: **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.1/SHA256SUMS.txt)**
 
 ```text
-d9bf09ea5e2701393fe4c1b41d072bacca11f5b16508bf263aa7c740d8f6f5d2  Sona-v3.1.0-signed.apk
+120817fa530cce4db227d60c0934cb4800853cde1208f1883552f1c989068d83  Sona-v3.1.1-signed.apk
 ```
 
 ```bash

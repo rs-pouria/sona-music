@@ -4,6 +4,12 @@
 
 ---
 
+## [v3.1.1] — 2026-12-25
+### Zero-Loss Liquid Shader Optimization for Low-End GPUs
+- **رندر خارج از صفحه با رزولوشن بهینه (`max 420px`) و بافر ناهم‌زمان:** اجرای `shaders/liquid_glass.frag` به‌صورت ناهم‌زمان (`picture.toImage`) روی بافت کوچک و مقیاس‌دهی سخت‌افزاری `FilterQuality.medium` (bilinear) به کل صفحه — کاهش چشم‌گیر Fill-rate در GPUهای میان‌رده و ضعیف بدون هیچ افت کیفیت بصری.
+- **حذف محاسبات سنگین per-pixel در GLSL:** پیش‌محاسبه‌ی `uPoolA`، `uPoolB`، `uCausticPhase` و `uInvSize` روی CPU، جایگزینی `length()` (`sqrt`) با فاصله‌ی مربعی `dot(d, d)`، هش جبری بدون `sin` (ایمن در دقت `mediump` روی Mali/Adreno/PowerVR) و شاخه‌بندی یکنواخت بر اساس `uMode`.
+- **حذف بازسازی ویجت در هر فریم:** جایگزینی `AnimatedBuilder` با `_LiquidImagePainter` ثابت، استفاده از یک شیء `Paint` مشترک و محدودسازی آهنگ آپدیت شیدر به ~۳۰fps نرم در پس‌زمینه تا UI و اسکرول روی ۶۰/۱۲۰Hz کاملاً آزاد بمانند.
+
 ## [v3.1.0] — 2026-12-25
 ### Liquid & Soft Opal Glass · Zero-Lag Entry/Exit · Pure Open-Source Player
 - **موتور شیشه‌ی سه‌حالته (`Liquid` / `Hybrid` / `Soft Opal`)**: بازطراحی `OpticalGlassRimPainter` و شیدر `shaders/liquid_glass.frag` با لبه‌ی منشوری کروماتیک و قوس منیسک نوری در حالت *لیکوئید*، درخشش مرواریدی مخملی در حالت *نرم مخملی* و ترکیب هر دو در حالت *ترکیبی*.

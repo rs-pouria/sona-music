@@ -19,7 +19,7 @@ class AppController extends ChangeNotifier {
   final List<SmartPlaylist> _customPlaylists = [];
 
   int _currentIndex = 0;
-  bool _isPlaying = true;
+  bool _isPlaying = false;
   int _positionMs = 76000;
   bool _shuffle = false;
   TrackRepeatMode _repeatMode = TrackRepeatMode.all;
@@ -27,9 +27,11 @@ class AppController extends ChangeNotifier {
 
   String _language = 'fa'; // Default Persian as requested, switchable instantly to 'en'
   bool _usePersianDigits = true;
-  double _glassBlurSigma = 24.0;
-  double _ambientIntensity = 0.88;
-  double _jellyIntensity = 0.82;
+  double _glassBlurSigma = 16.0;
+  double _ambientIntensity = 0.72;
+  double _jellyIntensity = 0.80;
+  String _wallpaperId = 'aurora';
+  bool _useLiquidShader = true;
   bool _autoWatchEnabled = true;
   bool _strictDupeGuard = true;
   String _activeEqId = 'studio_glass';
@@ -76,6 +78,9 @@ class AppController extends ChangeNotifier {
   double get glassBlurSigma => _glassBlurSigma;
   double get ambientIntensity => _ambientIntensity;
   double get jellyIntensity => _jellyIntensity;
+  String get wallpaperId => _wallpaperId;
+  WallpaperTheme get activeWallpaper => WallpaperTheme.byId(_wallpaperId);
+  bool get useLiquidShader => _useLiquidShader;
   bool get autoWatchEnabled => _autoWatchEnabled;
   bool get strictDupeGuard => _strictDupeGuard;
   String get activeEqId => _activeEqId;
@@ -183,6 +188,7 @@ class AppController extends ChangeNotifier {
     int? initialTrack,
     bool? initialLyrics,
     int? initialLibraryTab,
+    String? initialWallpaperId,
   }) async {
     await _loadPersistedState();
     if (initialLang == 'en' || initialLang == 'fa') _language = initialLang!;
@@ -193,6 +199,14 @@ class AppController extends ChangeNotifier {
     }
     if (initialLyrics != null) _showLyrics = initialLyrics;
     if (initialLibraryTab != null) _librarySubTab = initialLibraryTab;
+    if (initialWallpaperId != null &&
+        WallpaperTheme.presets.any((w) => w.id == initialWallpaperId)) {
+      _wallpaperId = initialWallpaperId;
+    }
+    // Keep preview lively on web while Android starts calm (zero foreground service crash on launch)
+    if (!_bridge.isAndroid) {
+      _isPlaying = true;
+    }
     _hasAudioPermission = await _bridge.hasAudioPermission();
     _hasNotificationPermission = await _bridge.hasNotificationPermission();
     _eventSub = _bridge.events.listen(_handleNativeEvent);
@@ -202,15 +216,15 @@ class AppController extends ChangeNotifier {
     unawaited(_syncSystemPlaybackUi());
     notifyListeners();
 
-    // Auto-request BOTH Music & Notification permissions immediately on Android entry!
+    // Auto-request BOTH Music & Notification permissions smoothly after first frame settles
     if (_bridge.isAndroid) {
       final needsAny = !_hasAudioPermission || !_hasNotificationPermission;
       if (!needsAny) {
-        unawaited(runDeviceScan(silent: false, fromAutoStart: true));
+        unawaited(runDeviceScan(silent: true, fromAutoStart: true));
       } else if (!_autoRequestedPermission) {
         _autoRequestedPermission = true;
         unawaited(_persistState());
-        Future.delayed(const Duration(milliseconds: 520), () async {
+        Future.delayed(const Duration(milliseconds: 1100), () async {
           final res = await _bridge.requestStartupPermissions();
           _hasAudioPermission = res['audio'] ?? _hasAudioPermission;
           _hasNotificationPermission = res['notification'] ?? _hasNotificationPermission;
@@ -219,11 +233,11 @@ class AppController extends ChangeNotifier {
             unawaited(_syncSystemPlaybackUi());
           }
           if (_hasAudioPermission) {
-            await runDeviceScan(silent: false, fromAutoStart: true);
+            await runDeviceScan(silent: true, fromAutoStart: true);
           }
         });
       } else if (_hasAudioPermission) {
-        unawaited(runDeviceScan(silent: false, fromAutoStart: true));
+        unawaited(runDeviceScan(silent: true, fromAutoStart: true));
       }
     }
   }
@@ -347,9 +361,14 @@ class AppController extends ChangeNotifier {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       _language = (map['language']?.toString() == 'en') ? 'en' : 'fa';
       _usePersianDigits = map['usePersianDigits'] as bool? ?? true;
-      _glassBlurSigma = (map['glassBlurSigma'] as num?)?.toDouble().clamp(6.0, 36.0) ?? 24.0;
-      _ambientIntensity = (map['ambientIntensity'] as num?)?.toDouble().clamp(0.2, 1.0) ?? 0.88;
-      _jellyIntensity = (map['jellyIntensity'] as num?)?.toDouble().clamp(0.0, 1.0) ?? 0.82;
+      _glassBlurSigma = (map['glassBlurSigma'] as num?)?.toDouble().clamp(8.0, 22.0) ?? 16.0;
+      _ambientIntensity = (map['ambientIntensity'] as num?)?.toDouble().clamp(0.2, 1.0) ?? 0.72;
+      _jellyIntensity = (map['jellyIntensity'] as num?)?.toDouble().clamp(0.0, 1.0) ?? 0.80;
+      final savedWall = map['wallpaperId']?.toString();
+      if (savedWall != null && WallpaperTheme.presets.any((w) => w.id == savedWall)) {
+        _wallpaperId = savedWall;
+      }
+      _useLiquidShader = map['useLiquidShader'] as bool? ?? true;
       _autoWatchEnabled = map['autoWatchEnabled'] as bool? ?? true;
       _strictDupeGuard = map['strictDupeGuard'] as bool? ?? true;
       _showNotificationControls = map['showNotificationControls'] as bool? ?? true;
@@ -377,6 +396,8 @@ class AppController extends ChangeNotifier {
       'glassBlurSigma': _glassBlurSigma,
       'ambientIntensity': _ambientIntensity,
       'jellyIntensity': _jellyIntensity,
+      'wallpaperId': _wallpaperId,
+      'useLiquidShader': _useLiquidShader,
       'autoWatchEnabled': _autoWatchEnabled,
       'strictDupeGuard': _strictDupeGuard,
       'showNotificationControls': _showNotificationControls,
@@ -387,6 +408,30 @@ class AppController extends ChangeNotifier {
       'blockedDuplicates': _blockedDuplicates.take(25).map((d) => d.toJson()).toList(),
     };
     await _bridge.saveState(jsonEncode(payload));
+  }
+
+  void setWallpaper(String id) {
+    if (!WallpaperTheme.presets.any((w) => w.id == id) || _wallpaperId == id) return;
+    _wallpaperId = id;
+    notifyListeners();
+    unawaited(_persistState());
+  }
+
+  void setUseLiquidShader(bool value) {
+    _useLiquidShader = value;
+    notifyListeners();
+    unawaited(_persistState());
+  }
+
+  Future<void> refreshPermissionStates() async {
+    if (!_bridge.isAndroid) return;
+    final a = await _bridge.hasAudioPermission();
+    final n = await _bridge.hasNotificationPermission();
+    if (a != _hasAudioPermission || n != _hasNotificationPermission) {
+      _hasAudioPermission = a;
+      _hasNotificationPermission = n;
+      notifyListeners();
+    }
   }
 
   void setJellyIntensity(double value) {
@@ -475,7 +520,7 @@ class AppController extends ChangeNotifier {
   }
 
   void setGlassBlurSigma(double value) {
-    _glassBlurSigma = value.clamp(6.0, 36.0);
+    _glassBlurSigma = value.clamp(8.0, 22.0);
     notifyListeners();
     unawaited(_persistState());
   }

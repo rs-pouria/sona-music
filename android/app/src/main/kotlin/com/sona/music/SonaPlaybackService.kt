@@ -19,8 +19,8 @@ import android.os.IBinder
 import androidx.core.content.ContextCompat
 
 /**
- * First-class Foreground MediaPlayback Service engineered for Android 13-17,
- * Samsung One UI 7/8, and Xiaomi HyperOS 2/3+ (Super Island / HyperIsland & blurred Lockscreen media card).
+ * Zero-crash Foreground MediaPlayback Service engineered for Android 13-17 & Xiaomi HyperOS 3+.
+ * Guards startForeground against permission, background-start, and detached-session crashes.
  */
 class SonaPlaybackService : Service() {
     companion object {
@@ -46,13 +46,22 @@ class SonaPlaybackService : Service() {
         var lastAlbum: String = "Sona Audio"
 
         @Volatile
-        var lastAccentColor: Int = Color.parseColor("#6D439B")
+        var lastAccentColor: Int = Color.parseColor("#6FA8DC")
 
         @Volatile
         var lastPlaying: Boolean = false
 
         @Volatile
         var isServiceRunning: Boolean = false
+
+        fun hasNotifPermission(context: Context): Boolean {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        }
 
         fun updateNotification(
             context: Context,
@@ -72,45 +81,63 @@ class SonaPlaybackService : Service() {
             lastAccentColor = accentColor
             lastPlaying = isPlaying
 
-            val intent = Intent(context, SonaPlaybackService::class.java).apply {
+            if (!hasNotifPermission(context)) return
+
+            val appCtx = context.applicationContext
+            // Never trigger startForegroundService while paused or without active playback session
+            if (!isPlaying) {
+                postDirectNotification(appCtx)
+                return
+            }
+
+            val intent = Intent(appCtx, SonaPlaybackService::class.java).apply {
                 action = ACTION_UPDATE
             }
             try {
-                if (isPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    ContextCompat.startForegroundService(context, intent)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ContextCompat.startForegroundService(appCtx, intent)
                 } else {
-                    context.startService(intent)
+                    appCtx.startService(intent)
                 }
-            } catch (_: Exception) {
-                // Fallback direct post if background launch restriction applies
-                postDirectNotification(context)
+            } catch (_: Throwable) {
+                postDirectNotification(appCtx)
             }
         }
 
         fun stopService(context: Context) {
+            val appCtx = context.applicationContext
+            lastPlaying = false
+            sharedSessionToken = null
             try {
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.cancel(NOTIF_ID)
-                context.stopService(Intent(context, SonaPlaybackService::class.java))
-            } catch (_: Exception) {
+                val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                nm?.cancel(NOTIF_ID)
+            } catch (_: Throwable) {
+            }
+            try {
+                appCtx.stopService(Intent(appCtx, SonaPlaybackService::class.java))
+            } catch (_: Throwable) {
             }
         }
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "Sona Media Controls",
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "Rich lockscreen, shade & Xiaomi HyperOS 3+ media controls for Sona"
-                    setShowBadge(false)
-                    enableVibration(false)
-                    setSound(null, null)
-                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                try {
+                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        ?: return
+                    val channel = NotificationChannel(
+                        CHANNEL_ID,
+                        "Sona Media Controls",
+                        NotificationManager.IMPORTANCE_LOW
+                    ).apply {
+                        description = "Lockscreen, shade & Xiaomi HyperOS 3+ media controls for Sona"
+                        setShowBadge(false)
+                        enableVibration(false)
+                        setSound(null, null)
+                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    }
+                    nm.createNotificationChannel(channel)
+                } catch (_: Throwable) {
                 }
-                nm.createNotificationChannel(channel)
             }
         }
 
@@ -150,12 +177,10 @@ class SonaPlaybackService : Service() {
                 Notification.Builder(context)
             }
 
-            // Hint system UI (Pixel / One UI / Xiaomi HyperOS 3+) to reserve prev/next slots cleanly
             val extras = Bundle().apply {
                 putBoolean("android.media.playback.ALWAYS_RESERVE_SPACE_FOR.ACTION_SKIP_TO_PREVIOUS", true)
                 putBoolean("android.media.playback.ALWAYS_RESERVE_SPACE_FOR.ACTION_SKIP_TO_NEXT", true)
                 if (Build.VERSION.SDK_INT >= 36) {
-                    // Android 16 / HyperOS 3+ promoted ongoing media surface hint
                     putBoolean("android.requestPromotedOngoing", true)
                 }
             }
@@ -184,7 +209,7 @@ class SonaPlaybackService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             }
-            sharedCoverBitmap?.let { bmp ->
+            sharedCoverBitmap?.takeIf { !it.isRecycled }?.let { bmp ->
                 builder.setLargeIcon(bmp)
             }
 
@@ -199,17 +224,11 @@ class SonaPlaybackService : Service() {
         }
 
         private fun postDirectNotification(context: Context) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED
-                ) {
-                    return
-                }
-            }
+            if (!hasNotifPermission(context)) return
             try {
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(NOTIF_ID, buildMediaNotification(context))
-            } catch (_: Exception) {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                nm?.notify(NOTIF_ID, buildMediaNotification(context))
+            } catch (_: Throwable) {
             }
         }
     }
@@ -229,17 +248,13 @@ class SonaPlaybackService : Service() {
             return START_NOT_STICKY
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                stopSelf()
-                return START_NOT_STICKY
-            }
+        if (!hasNotifPermission(this)) {
+            stopSelf()
+            return START_NOT_STICKY
         }
 
-        val notif = buildMediaNotification(this)
         try {
+            val notif = buildMediaNotification(this)
             if (lastPlaying) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(
@@ -251,23 +266,29 @@ class SonaPlaybackService : Service() {
                     startForeground(NOTIF_ID, notif)
                 }
             } else {
-                // Keep notification interactive and swipe-dismissible while paused
                 stopForegroundCompat(false)
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(NOTIF_ID, notif)
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                nm?.notify(NOTIF_ID, notif)
             }
-        } catch (_: Exception) {
-            postDirectNotification(this)
+        } catch (_: Throwable) {
+            try {
+                stopForegroundCompat(false)
+                postDirectNotification(this)
+            } catch (_: Throwable) {
+            }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun stopForegroundCompat(removeNotification: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(if (removeNotification) STOP_FOREGROUND_REMOVE else STOP_FOREGROUND_DETACH)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(removeNotification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(if (removeNotification) STOP_FOREGROUND_REMOVE else STOP_FOREGROUND_DETACH)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(removeNotification)
+            }
+        } catch (_: Throwable) {
         }
     }
 

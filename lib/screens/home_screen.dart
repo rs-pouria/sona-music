@@ -309,7 +309,79 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(height: 24),
+        const SizedBox(height: 18),
+
+        // Instant Liquid Glass Wallpaper Mood Switcher (user's curated 6 themes!)
+        SizedBox(
+          height: 52,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: WallpaperTheme.presets.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 9),
+            itemBuilder: (_, i) {
+              final w = WallpaperTheme.presets[i];
+              final selected = c.wallpaperId == w.id;
+              return IosPressScale(
+                pressedScale: 0.90,
+                onTap: () {
+                  c.setWallpaper(w.id);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 260),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    color: selected
+                        ? Colors.white.withValues(alpha: 0.22)
+                        : Colors.white.withValues(alpha: 0.08),
+                    border: Border.all(
+                      color: selected
+                          ? w.primaryColor.withValues(alpha: 0.92)
+                          : Colors.white.withValues(alpha: 0.16),
+                      width: selected ? 1.4 : 0.9,
+                    ),
+                    boxShadow: selected
+                        ? [
+                            BoxShadow(
+                              color: w.primaryColor.withValues(alpha: 0.40),
+                              blurRadius: 12,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(13),
+                        child: Image.asset(
+                          w.assetPath,
+                          width: 34,
+                          height: 40,
+                          fit: BoxFit.cover,
+                          cacheWidth: 96,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        w.label(isFa),
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.8,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+
+        const SizedBox(height: 22),
 
         // Smart Auto-Playlists Carousel (2x2 glass cover mosaic)
         Row(

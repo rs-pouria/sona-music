@@ -186,6 +186,10 @@ class AppStrings {
     'allow_all': 'Allow Now',
     'sec_glass_motion': 'Liquid Glass & Jelly Motion',
     'sec_hyperos': 'Xiaomi HyperOS 3+ & Notifications',
+    'wallpaper_section': 'Wallpaper Theme',
+    'shader_setting': 'Liquid Glass Shader (GPU)',
+    'glass_frost_label': 'Ambient Frost Depth',
+    'back_exit_hint': 'Press back again to exit',
   };
 
   static const Map<String, String> _fa = {
@@ -315,5 +319,9 @@ class AppStrings {
     'allow_all': 'فعال‌سازی سریع',
     'sec_glass_motion': 'شیشه مایع و حرکت ژله‌ای',
     'sec_hyperos': 'شیائومی HyperOS 3+ و اعلان‌ها',
+    'wallpaper_section': 'پس‌زمینه شیشه مایع',
+    'shader_setting': 'شیدر نوری GPU (Liquid Shader)',
+    'glass_frost_label': 'عمق نور و مه‌آلودی پس‌زمینه',
+    'back_exit_hint': 'برای خروج دوباره بازگشت را بزنید',
   };
 }

@@ -11,8 +11,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/download/v2.0.0/Sona-v2.0.0-signed.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v2.0.0-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona v2.0.0 APK" />
+  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.0.0/Sona-v3.0.0-signed.apk">
+    <img src="https://img.shields.io/badge/Download_APK-v3.0.0-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona v3.0.0 APK" />
   </a>
   <a href="https://github.com/poryarastegar813-boop/sona-music/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/poryarastegar813-boop/sona-music/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" />
@@ -24,14 +24,14 @@
 
 <p>
   <img src="https://img.shields.io/badge/HyperOS_3+-Android_7→17-2CE3B5?style=flat-square" alt="HyperOS 3+ & Android" />
-  <img src="https://img.shields.io/badge/Flutter_3.50-Dart_3.14-69D2FF?style=flat-square&logo=flutter&logoColor=white" alt="Flutter" />
-  <img src="https://img.shields.io/badge/Native_Engine-Kotlin-B36CFF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" />
+  <img src="https://img.shields.io/badge/Liquid_Shader-120_FPS-FF9F0A?style=flat-square" alt="GLSL Shader 120 FPS" />
+  <img src="https://img.shields.io/badge/Flutter_3.50-Kotlin-69D2FF?style=flat-square&logo=flutter&logoColor=white" alt="Flutter & Kotlin" />
   <img src="https://img.shields.io/badge/Bilingual-فارسی_RTL_%7C_EN_LTR-F5A9B8?style=flat-square" alt="Bilingual" />
 </p>
 
 <br />
 
-<img src="docs/screenshots/hero_banner.png" alt="پیش‌نمایش سُنا v2.0" width="100%" />
+<img src="docs/screenshots/hero_banner.png" alt="پیش‌نمایش سُنا v3.0" width="100%" />
 
 </div>
 
@@ -39,44 +39,44 @@
 
 ---
 
-## چرا سُنا متفاوت است؟
+## بازسازی کامل نسخه‌ی `v3.0.0`
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>✨ شیشه مایع و فیزیک نیمه‌ژله‌ای</h3>
-      رابط کاربری الهام‌گرفته از <strong>iOS 26 Liquid Glass</strong> با بازتاب نوری لبه‌ی بالا (<code>Specular Catchlight</code>)، حاشیه‌ی شکست نور دو‌لایه، حرکت الاستیک غیرهمسان (<code>Squish &amp; Stretch</code>) و داک شناور <strong>Morphing Jelly</strong> با حباب لغزان مرکزی.
+      <h3>🛡️ ورود و خروج بدون باگ و کرش</h3>
+      بازنویسی چرخه‌ی حیات <code>MainActivity.kt</code> و <code>SonaPlaybackService.kt</code> با <code>WeakReference</code>، گارد <code>isAlive</code>، تصحیح ترتیب <code>setOnPreparedListener</code>، آزادسازی ایمن <code>AudioFocus</code>، شروع آرام بدون سرویس شبح و مدیریت کامل <code>PopScope</code> و <code>WidgetsBindingObserver</code>.
     </td>
     <td width="50%" valign="top">
-      <h3>📱 بومی برای شیائومی HyperOS 3+</h3>
-      سرویس واقعی پس‌زمینه (<code>SonaPlaybackService</code> با <code>mediaPlayback</code>)، آیکون مونوکروم شفاف نوار وضعیت (<code>ic_sona_stat.xml</code>)، کاور ۵۱۲px، متادیتای کامل <code>MediaSession</code> و دسترسی مستقیم به تنظیمات اعلان و باتری.
+      <h3>⚡ شیدر GPU و نرمی واقعی ۱۲۰ FPS</h3>
+      افزودن شیدر اختصاصی GLSL (<code>shaders/liquid_glass.frag</code>) با کائوستیک‌های نوری روان و <strong>حذف کامل <code>BackdropFilter</code> از داخل لیست‌های اسکرول‌شونده</strong> تا برنامه روی تمام گوشی‌های اندروید بدون کوچک‌ترین لگ یا داغی اجرا شود.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🎤 متن آهنگ همگام (LRCLIB)</h3>
-      دریافت آنلاین متن همگام‌شده با <strong>اسکرول خودکار مرکزی</strong>، محوشدگی نرم بالا/پایین (<code>ShaderMask</code>)، مکث هنگام اسکرول دستی و لمس هر خط برای پرش دقیق به همان لحظه.
+      <h3>🌌 ۶ پس‌زمینه‌ی لوکس قابل تعویض</h3>
+      شفق نقره‌ای (<code>Aurora</code>)، افق مدار (<code>Earth</code>)، کویر لاجوردی (<code>Sapphire</code>)، گرگ‌ومیش مخملی (<code>Twilight</code>)، راه شیری (<code>Milky Way</code>) و افق رویداد (<code>Gargantua</code>) — قابل تعویض آنی از خانه و تنظیمات.
     </td>
     <td width="50%" valign="top">
-      <h3>🧠 کتابخانه هوشمند و بی‌صدا</h3>
-      اسکن چندحجمی <code>MediaStore</code> و پوشه‌های گوشی (<code>Music</code>، <code>Download</code>، <code>Telegram</code>، <code>WhatsApp Audio</code>)، استخراج خودکار رنگ غالب کاور (HSV)، پلی‌لیست‌های پویا و حذف بی‌صدای فایل‌های تکراری در پس‌زمینه.
+      <h3>📱 شیائومی HyperOS 3+ و متن همگام</h3>
+      سرویس واقعی <code>mediaPlayback</code> با آیکون تک‌رنگ مونوکروم نوار وضعیت، درخواست هم‌زمان مجوز موسیقی و اعلان پس از تثبیت فریم اول، متن همگام <strong>LRCLIB</strong> با اسکرول خودکار و کتابخانه هوشمند دوزبانه.
     </td>
   </tr>
 </table>
 
 ---
 
-## گالری رابط کاربری (`v2.0.0`)
+## گالری رابط کاربری (`v3.0.0`)
 
 ### پخش‌کننده مداری، متن همگام و کشف مشابه
 
-| پخش‌کننده اصلی | هاله‌ی پویای آلبوم | متن همگام با اسکرول | کشف مداری (`مشابه`) |
+| شفق نقره‌ای (پخش) | کویر لاجوردی (پخش) | راه شیری (متن همگام) | گرگ‌ومیش مخملی (مداری) |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/01_player_fa.png" width="205" alt="پخش‌کننده اصلی" /> | <img src="docs/screenshots/02_player_aurora_fa.png" width="205" alt="هاله آلبوم" /> | <img src="docs/screenshots/03_lyrics_online_fa.png" width="205" alt="متن آنلاین" /> | <img src="docs/screenshots/04_orbital_similar_fa.png" width="205" alt="کشف مداری" /> |
+| <img src="docs/screenshots/01_player_fa.png" width="205" alt="پخش‌کننده اصلی" /> | <img src="docs/screenshots/02_player_aurora_fa.png" width="205" alt="کویر لاجوردی" /> | <img src="docs/screenshots/03_lyrics_online_fa.png" width="205" alt="متن آنلاین" /> | <img src="docs/screenshots/04_orbital_similar_fa.png" width="205" alt="کشف مداری" /> |
 
 ### خانه، کتابخانه هوشمند و تنظیمات iOS 26 / HyperOS 3+
 
-| خانه و میکس روزانه | کتابخانه هوشمند | نمای آلبوم‌ها | تنظیمات iOS 26 |
+| افق مدار (خانه) | کتابخانه هوشمند | افق رویداد (آلبوم‌ها) | گالری تم و تنظیمات |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/05_home_fa.png" width="205" alt="خانه" /> | <img src="docs/screenshots/06_library_tracks_fa.png" width="205" alt="کتابخانه" /> | <img src="docs/screenshots/07_library_albums_fa.png" width="205" alt="آلبوم‌ها" /> | <img src="docs/screenshots/08_smart_guard_fa.png" width="205" alt="تنظیمات" /> |
 
@@ -95,15 +95,15 @@
 
 ## نصب سریع و تأیید اصالت
 
-1. فایل رسمی **[`Sona-v2.0.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v2.0.0/Sona-v2.0.0-signed.apk)** (`51.77 MB`) را از بخش **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/tag/v2.0.0)** دانلود و نصب کنید.
-2. هنگام اولین ورود، **هر دو مجوز دسترسی به موسیقی و نمایش اعلان** را تأیید کنید.
-3. در گوشی‌های **شیائومی HyperOS 3+**، از بخش **تنظیمات → شیائومی HyperOS 3+ و اعلان‌ها**، باتری برنامه را روی **بدون محدودیت** قرار دهید تا کنترل لاک‌اسکرین و جزیره‌ی پویا همیشه فعال بماند.
+1. فایل رسمی **[`Sona-v3.0.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.0.0/Sona-v3.0.0-signed.apk)** را از بخش **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/tag/v3.0.0)** دانلود و نصب کنید.
+2. پس از ورود و نمایش فریم اول، **هر دو مجوز دسترسی به موسیقی و نمایش اعلان** را تأیید کنید.
+3. در گوشی‌های **شیائومی HyperOS 3+**، از بخش **تنظیمات → شیائومی HyperOS 3+ و اعلان‌ها**، باتری برنامه را روی **بدون محدودیت** قرار دهید.
 
 <details>
 <summary><strong>بررسی چک‌سام SHA-256 و امضای دیجیتال</strong></summary>
 
 ```text
-b7af6461ba8fc717c8ffed4dd45db8b12543e28f059421ade1133aad9a55b54c  Sona-v2.0.0-signed.apk
+41a9b9e8014996a15f051b9c0b030e3d9b38d202704cdd8b31f1fda35aa186c1  Sona-v3.0.0-signed.apk
 ```
 
 ```bash

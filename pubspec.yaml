@@ -1,7 +1,7 @@
 name: sona_music
-description: "Sona (سُنا) — Smart Spatial Glass Music Player with Home Widget, Notification Controls & Online Lyrics"
+description: "Sona (سُنا) — Commercial Semi-Jelly Liquid Glass Music Player for Android & Xiaomi HyperOS 3+"
 publish_to: 'none'
-version: 2.0.0+6
+version: 3.0.0+7
 
 environment:
   sdk: ^3.14.0
@@ -21,8 +21,11 @@ flutter:
   uses-material-design: true
   assets:
     - assets/covers/
+    - assets/wallpapers/
     - assets/audio/
     - assets/icon_512.png
+  shaders:
+    - shaders/liquid_glass.frag
   fonts:
     - family: Vazirmatn
       fonts:

@@ -69,7 +69,7 @@ class MainActivity : FlutterActivity() {
         )
 
         @Volatile
-        private var instance: MainActivity? = null
+        private var instanceRef: java.lang.ref.WeakReference<MainActivity>? = null
 
         fun dispatchRemoteControl(cmd: String, seekMs: Long? = null) {
             val payload = mutableMapOf<String, Any?>(
@@ -77,10 +77,12 @@ class MainActivity : FlutterActivity() {
                 "command" to cmd
             )
             if (seekMs != null) payload["positionMs"] = seekMs.toInt()
-            instance?.emitEvent(payload)
+            instanceRef?.get()?.emitEvent(payload)
         }
     }
 
+    @Volatile
+    private var isAlive: Boolean = true
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val coverExecutor = Executors.newSingleThreadExecutor()
@@ -137,12 +139,18 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        instance = this
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.TRANSPARENT
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        isAlive = true
+        instanceRef = java.lang.ref.WeakReference(this)
+        try {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            @Suppress("DEPRECATION")
+            window.statusBarColor = Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.TRANSPARENT
+        } catch (_: Throwable) {
+        }
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         initMediaSession()
         SonaPlaybackService.ensureChannel(this)
         createNotificationChannel()
@@ -1597,28 +1605,44 @@ class MainActivity : FlutterActivity() {
                 return
             }
 
-            mp.prepareAsync()
             mp.setOnPreparedListener { readyMp ->
-                if (startPosMs > 0) readyMp.seekTo(startPosMs)
-                readyMp.start()
-                lastPlaying = true
-                lastDurationMs = readyMp.duration.coerceAtLeast(0).toLong()
-                lastPositionMs = readyMp.currentPosition.toLong()
-                updateMediaSessionMetadata(lastTitle, lastArtist, lastAlbum, lastDurationMs, lastCoverBitmap)
-                updateMediaSessionPlaybackState(true, lastPositionMs)
-                startProgressTicker()
-                emitEvent(
-                    mapOf(
-                        "type" to "playback",
-                        "positionMs" to readyMp.currentPosition,
-                        "durationMs" to readyMp.duration.coerceAtLeast(0),
-                        "isPlaying" to true,
-                        "completed" to false
+                if (!isAlive || mediaPlayer !== readyMp) return@setOnPreparedListener
+                try {
+                    if (startPosMs > 0) readyMp.seekTo(startPosMs)
+                    readyMp.start()
+                    lastPlaying = true
+                    lastDurationMs = readyMp.duration.coerceAtLeast(0).toLong()
+                    lastPositionMs = readyMp.currentPosition.toLong()
+                    updateMediaSessionMetadata(lastTitle, lastArtist, lastAlbum, lastDurationMs, lastCoverBitmap)
+                    updateMediaSessionPlaybackState(true, lastPositionMs)
+                    if (notificationEnabled) {
+                        SonaPlaybackService.updateNotification(
+                            this,
+                            mediaSession?.sessionToken,
+                            lastTitle,
+                            lastArtist,
+                            lastAlbum,
+                            lastAccentColor,
+                            true,
+                            lastCoverBitmap
+                        )
+                    }
+                    startProgressTicker()
+                    emitEvent(
+                        mapOf(
+                            "type" to "playback",
+                            "positionMs" to readyMp.currentPosition,
+                            "durationMs" to readyMp.duration.coerceAtLeast(0),
+                            "isPlaying" to true,
+                            "completed" to false
+                        )
                     )
-                )
+                } catch (_: Throwable) {
+                }
             }
             mediaPlayer = mp
             currentSourceKey = key
+            mp.prepareAsync()
             result.success(true)
         } catch (_: Exception) {
             result.success(false)
@@ -1627,23 +1651,28 @@ class MainActivity : FlutterActivity() {
 
     private fun startProgressTicker() {
         mainHandler.removeCallbacks(progressRunnable)
-        mainHandler.post(progressRunnable)
+        if (isAlive) {
+            mainHandler.post(progressRunnable)
+        }
     }
 
     private fun requestAudioFocus() {
         val am = audioManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (focusRequest == null) {
-                focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    .build()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (focusRequest == null) {
+                    focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build()
+                        )
+                        .build()
+                }
+                am.requestAudioFocus(focusRequest!!)
             }
-            am.requestAudioFocus(focusRequest!!)
+        } catch (_: Throwable) {
         }
     }
 
@@ -1651,35 +1680,66 @@ class MainActivity : FlutterActivity() {
         mainHandler.removeCallbacks(progressRunnable)
         try {
             mediaPlayer?.stop()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
         try {
             mediaPlayer?.release()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
         mediaPlayer = null
         currentSourceKey = null
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     private fun emitEvent(payload: Map<String, Any?>) {
-        mainHandler.post { eventSink?.success(payload) }
+        if (!isAlive) return
+        mainHandler.post {
+            if (!isAlive) return@post
+            try {
+                eventSink?.success(payload)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     override fun onDestroy() {
-        if (instance === this) instance = null
-        releasePlayer()
-        mediaSession?.release()
-        mediaSession = null
+        isAlive = false
+        eventSink = null
+        if (instanceRef?.get() === this) {
+            instanceRef?.clear()
+            instanceRef = null
+        }
         mediaChangeDebouncer?.let { mainHandler.removeCallbacks(it) }
-        notificationManager?.cancel(NOTIF_ID)
+        mediaChangeDebouncer = null
+        mainHandler.removeCallbacksAndMessages(null)
+        releasePlayer()
+        SonaPlaybackService.stopService(this)
+        try {
+            mediaSession?.isActive = false
+            mediaSession?.release()
+        } catch (_: Throwable) {
+        }
+        mediaSession = null
         mediaObserver?.let {
             try {
                 contentResolver.unregisterContentObserver(it)
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
-        ioExecutor.shutdownNow()
-        coverExecutor.shutdownNow()
+        mediaObserver = null
+        try {
+            ioExecutor.shutdownNow()
+        } catch (_: Throwable) {
+        }
+        try {
+            coverExecutor.shutdownNow()
+        } catch (_: Throwable) {
+        }
         super.onDestroy()
     }
 }

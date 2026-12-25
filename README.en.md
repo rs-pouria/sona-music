@@ -11,8 +11,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/download/v2.0.0/Sona-v2.0.0-signed.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v2.0.0-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona v2.0.0 APK" />
+  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.0.0/Sona-v3.0.0-signed.apk">
+    <img src="https://img.shields.io/badge/Download_APK-v3.0.0-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona v3.0.0 APK" />
   </a>
   <a href="https://github.com/poryarastegar813-boop/sona-music/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/poryarastegar813-boop/sona-music/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" />
@@ -24,14 +24,14 @@
 
 <p>
   <img src="https://img.shields.io/badge/HyperOS_3+-Android_7→17-2CE3B5?style=flat-square" alt="HyperOS 3+ & Android" />
-  <img src="https://img.shields.io/badge/Flutter_3.50-Dart_3.14-69D2FF?style=flat-square&logo=flutter&logoColor=white" alt="Flutter" />
-  <img src="https://img.shields.io/badge/Native_Engine-Kotlin-B36CFF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" />
+  <img src="https://img.shields.io/badge/Liquid_Shader-120_FPS-FF9F0A?style=flat-square" alt="GLSL Shader 120 FPS" />
+  <img src="https://img.shields.io/badge/Flutter_3.50-Kotlin-69D2FF?style=flat-square&logo=flutter&logoColor=white" alt="Flutter & Kotlin" />
   <img src="https://img.shields.io/badge/Bilingual-FA_RTL_%7C_EN_LTR-F5A9B8?style=flat-square" alt="Bilingual" />
 </p>
 
 <br />
 
-<img src="docs/screenshots/hero_banner.png" alt="Sona v2.0 Preview Banner" width="100%" />
+<img src="docs/screenshots/hero_banner.png" alt="Sona v3.0 Preview Banner" width="100%" />
 
 </div>
 
@@ -39,27 +39,26 @@
 
 ---
 
-## Highlights
+## Highlights (`v3.0.0`)
 
-- **iOS 26 Semi-Jelly Liquid Glass UI:** Uniform translucent frosted glass surfaces with curved top specular catchlights, dual-edge refraction rims, anisotropic **Squish & Stretch** press physics (tunable via Settings), and a **Morphing Jelly Dock** with a centered sliding bubble lens.
-- **Native Xiaomi HyperOS 3+ Media Engine:** First-class `SonaPlaybackService` (`foregroundServiceType="mediaPlayback"`), monochrome transparent status icon (`ic_sona_stat.xml`), full `MediaSession` metadata (`512px` artwork, seekable state), and direct HyperOS notification & battery shortcuts.
-- **Startup Dual Permissions:** Automatically requests both **Audio Storage** and **`POST_NOTIFICATIONS`** permissions on first launch.
-- **Synced Lyrics (LRCLIB):** Auto-centered scrolling lyrics with `ShaderMask` vertical edge fade, tap-to-seek, and offline caching.
-- **Smart Auto-Discovery & Silent Deduplication:** Multi-volume `MediaStore` + direct folder sweep (`Music`, `Download`, `Telegram`, `WhatsApp Audio`, `SHAREit`, `Zapya`), native HSV cover palette extraction, dynamic smart playlists, and silent background duplicate protection.
-- **Bilingual (Persian RTL & English LTR):** Instant switching with Vazirmatn typography, tabular durations, drag-to-dismiss player, library swipe actions, reorderable queue, and sleep timer.
+- **Zero-Crash Entry/Exit Lifecycle:** Rebuilt `MainActivity.kt` & `SonaPlaybackService.kt` with `WeakReference`, `isAlive` guards, proper `setOnPreparedListener` ordering before `prepareAsync()`, `abandonAudioFocusRequest`, calm cold-start (`_isPlaying = false`), matched obsidian `LaunchTheme`/`NormalTheme`, `WidgetsBindingObserver`, and `PopScope`.
+- **120 FPS GLSL Liquid Glass Engine:** Custom `shaders/liquid_glass.frag` shader caustics + **zero `BackdropFilter` inside scrolling lists** (live blur isolated to persistent chrome only inside `RepaintBoundary`).
+- **6 Curated Wallpapers:** Switch instantly between *Silver Aurora*, *Orbital Dawn*, *Sapphire Dunes*, *Velvet Dusk*, *Milky Way*, and *Event Horizon* right from Home or Settings.
+- **Native Xiaomi HyperOS 3+ Engine:** Real `mediaPlayback` foreground service, monochrome status icon (`ic_sona_stat.xml`), full `MediaSession` metadata, startup dual permissions after first frame settles, and HyperOS battery/notification shortcuts.
+- **iOS 26 Semi-Jelly UX:** Anisotropic squish-stretch press physics, mathematically centered Morphing Jelly Dock, LRCLIB synced auto-scrolling lyrics, drag-to-dismiss player, library swipe actions, reorderable queue, and sleep timer.
 
-## Preview (`v2.0.0`)
+## Preview (`v3.0.0`)
 
-| Now Playing (EN) | Now Playing (FA) | Synced Lyrics | Settings (iOS 26) |
+| Now Playing (EN) | Now Playing (FA) | Synced Lyrics | Settings & Themes |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/10_player_en.png" width="205" alt="English Player" /> | <img src="docs/screenshots/01_player_fa.png" width="205" alt="Persian Player" /> | <img src="docs/screenshots/03_lyrics_online_fa.png" width="205" alt="Lyrics" /> | <img src="docs/screenshots/08_smart_guard_fa.png" width="205" alt="Settings" /> |
 
 ## Install & Verify
 
-Download **[`Sona-v2.0.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v2.0.0/Sona-v2.0.0-signed.apk)** and **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v2.0.0/SHA256SUMS.txt)** from **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/tag/v2.0.0)**.
+Download **[`Sona-v3.0.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.0.0/Sona-v3.0.0-signed.apk)** and **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.0.0/SHA256SUMS.txt)** from **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/tag/v3.0.0)**.
 
 ```text
-b7af6461ba8fc717c8ffed4dd45db8b12543e28f059421ade1133aad9a55b54c  Sona-v2.0.0-signed.apk
+41a9b9e8014996a15f051b9c0b030e3d9b38d202704cdd8b31f1fda35aa186c1  Sona-v3.0.0-signed.apk
 ```
 
 ```bash

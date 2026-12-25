@@ -31,13 +31,14 @@ class SonaApp extends StatefulWidget {
   State<SonaApp> createState() => _SonaAppState();
 }
 
-class _SonaAppState extends State<SonaApp> {
+class _SonaAppState extends State<SonaApp> with WidgetsBindingObserver {
   late final AppController _controller;
   bool _ownsController = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.externalController != null) {
       _controller = widget.externalController!;
     } else {
@@ -48,12 +49,14 @@ class _SonaAppState extends State<SonaApp> {
       int? track;
       bool? lyrics;
       int? libTab;
+      String? wallId;
       if (kIsWeb) {
         final q = Uri.base.queryParameters;
         lang = q['lang'];
         track = int.tryParse(q['track'] ?? '');
         lyrics = q['lyrics'] == '1';
         libTab = int.tryParse(q['lib'] ?? '');
+        wallId = q['wall'];
         switch (q['tab']) {
           case 'home':
             tab = AppTab.home;
@@ -72,18 +75,30 @@ class _SonaAppState extends State<SonaApp> {
             break;
         }
       }
-      unawaited(_controller.init(
-        initialTab: tab,
-        initialLang: lang,
-        initialTrack: track,
-        initialLyrics: lyrics,
-        initialLibraryTab: libTab,
-      ));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(_controller.init(
+          initialTab: tab,
+          initialLang: lang,
+          initialTrack: track,
+          initialLyrics: lyrics,
+          initialLibraryTab: libTab,
+          initialWallpaperId: wallId,
+        ));
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_controller.refreshPermissionStates());
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_ownsController) {
       _controller.dispose();
     }
@@ -102,11 +117,11 @@ class _SonaAppState extends State<SonaApp> {
             useMaterial3: true,
             brightness: Brightness.dark,
             fontFamily: 'Vazirmatn',
-            scaffoldBackgroundColor: const Color(0xFF040407),
+            scaffoldBackgroundColor: const Color(0xFF04050B),
             colorScheme: const ColorScheme.dark(
-              surface: Color(0xFF090710),
-              primary: Color(0xFF9BE6FF),
-              secondary: Color(0xFFB36CFF),
+              surface: Color(0xFF090B14),
+              primary: Color(0xFF9AD8FF),
+              secondary: Color(0xFF7B93C8),
             ),
           ),
           home: SonaShell(controller: _controller),
@@ -133,6 +148,9 @@ class _SonaShellState extends State<SonaShell> {
     super.didChangeDependencies();
     if (!_precached) {
       _precached = true;
+      for (final w in WallpaperTheme.presets) {
+        precacheImage(AssetImage(w.assetPath), context);
+      }
       for (final t in widget.controller.tracks) {
         precacheImage(AssetImage(t.coverAsset), context);
       }
@@ -142,124 +160,142 @@ class _SonaShellState extends State<SonaShell> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    JellyConfig.intensity = c.jellyIntensity;
+    SonaGlassConfig.jellyIntensity = c.jellyIntensity;
+    SonaGlassConfig.shaderEnabled = c.useLiquidShader;
     final showMiniPlayer = c.activeTab != AppTab.player && c.activeTab != AppTab.similar;
 
-    return Directionality(
-      textDirection: c.isFa ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        backgroundColor: const Color(0xFF040407),
-        body: AmbientAuroraBackground(
-          primaryColor: c.currentTrack.primaryColor,
-          secondaryColor: c.currentTrack.secondaryColor,
-          intensity: c.ambientIntensity,
-          isPlaying: c.isPlaying,
-          child: SafeArea(
-            bottom: false,
-            child: Stack(
-              children: [
-                // Active Screen with smooth iOS zoom-and-fade cross-transition
-                Positioned.fill(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 340),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, anim) {
-                      return FadeTransition(
+    return PopScope(
+      canPop: c.activeTab == AppTab.home && !c.showLyrics,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (c.showLyrics) {
+          c.toggleLyrics();
+        } else if (c.activeTab != AppTab.home) {
+          HapticFeedback.selectionClick();
+          c.setTab(AppTab.home);
+        }
+      },
+      child: Directionality(
+        textDirection: c.isFa ? TextDirection.rtl : TextDirection.ltr,
+        child: Scaffold(
+          backgroundColor: const Color(0xFF04050B),
+          body: WallpaperGlassStage(
+            wallpaper: c.activeWallpaper,
+            accentPrimary: c.activeTab == AppTab.player
+                ? c.currentTrack.primaryColor
+                : c.activeWallpaper.primaryColor,
+            accentSecondary: c.activeTab == AppTab.player
+                ? c.currentTrack.secondaryColor
+                : c.activeWallpaper.secondaryColor,
+            frostStrength: c.ambientIntensity,
+            isPlaying: c.isPlaying,
+            useShader: c.useLiquidShader,
+            child: SafeArea(
+              bottom: false,
+              child: Stack(
+                children: [
+                  // Smooth GPU-friendly cross-fade + scale between tabs
+                  Positioned.fill(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 280),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, anim) => FadeTransition(
                         opacity: anim,
                         child: ScaleTransition(
-                          scale: Tween<double>(begin: 0.965, end: 1.0).animate(anim),
+                          scale: Tween<double>(begin: 0.975, end: 1.0).animate(anim),
                           child: child,
                         ),
-                      );
-                    },
-                    child: KeyedSubtree(
-                      key: ValueKey('${c.activeTab.name}_${c.language}'),
-                      child: _buildActiveScreen(c),
+                      ),
+                      child: KeyedSubtree(
+                        key: ValueKey('${c.activeTab.name}_${c.language}'),
+                        child: _buildActiveScreen(c),
+                      ),
                     ),
                   ),
-                ),
 
-                // Progressive bottom edge fade so lists dissolve softly beneath floating glass bars
-                if (c.activeTab != AppTab.player && c.activeTab != AppTab.similar)
-                  const Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: ProgressiveBottomEdgeFade(height: 180),
-                  ),
+                  // Soft progressive dissolve behind floating glass chrome
+                  if (showMiniPlayer)
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: ProgressiveBottomEdgeFade(height: 176),
+                    ),
 
-                // Stacked Floating Glass Mini-Player + Floating Glass Pill Dock
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 18,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (showMiniPlayer) ...[
-                        FloatingGlassMiniPlayer(
-                          track: c.currentTrack,
-                          isFa: c.isFa,
-                          isPlaying: c.isPlaying,
-                          progress: c.progress,
-                          blurSigma: c.glassBlurSigma,
-                          onTap: () => c.setTab(AppTab.player),
-                          onTogglePlay: c.togglePlayPause,
-                          onNext: c.nextTrack,
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      FloatingGlassDock(
-                        activeTab: c.activeTab,
-                        currentTrack: c.currentTrack,
-                        blurSigma: c.glassBlurSigma,
-                        onSelect: c.setTab,
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Sleek Frosted Glass Toast Notification
-                if (c.toastMessage != null)
+                  // Floating Glass Mini-Player + Morphing Liquid Jelly Dock
                   Positioned(
-                    top: 14,
-                    left: 24,
-                    right: 24,
-                    child: IgnorePointer(
-                      child: Center(
-                        child: GlassCard(
-                          borderRadius: 22,
-                          blurSigma: 24,
-                          tintColor: c.currentTrack.primaryColor,
-                          fillOpacity: 0.28,
-                          borderOpacity: 0.34,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.auto_awesome_rounded,
-                                  color: Color(0xFF9BE6FF), size: 16),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  c.toastMessage!,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
+                    left: 16,
+                    right: 16,
+                    bottom: 18,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (showMiniPlayer) ...[
+                          FloatingGlassMiniPlayer(
+                            track: c.currentTrack,
+                            isFa: c.isFa,
+                            isPlaying: c.isPlaying,
+                            progress: c.progress,
+                            blurSigma: c.glassBlurSigma,
+                            onTap: () => c.setTab(AppTab.player),
+                            onTogglePlay: c.togglePlayPause,
+                            onNext: c.nextTrack,
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        FloatingGlassDock(
+                          activeTab: c.activeTab,
+                          currentTrack: c.currentTrack,
+                          blurSigma: c.glassBlurSigma,
+                          onSelect: c.setTab,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Sleek Floating Liquid Glass Toast
+                  if (c.toastMessage != null)
+                    Positioned(
+                      top: 12,
+                      left: 24,
+                      right: 24,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: GlassCard(
+                            borderRadius: 22,
+                            blurSigma: 16,
+                            liveBlur: true,
+                            tintColor: c.activeWallpaper.primaryColor,
+                            fillOpacity: 0.24,
+                            borderOpacity: 0.36,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.auto_awesome_rounded,
+                                    color: Color(0xFF9AD8FF), size: 16),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    c.toastMessage!,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

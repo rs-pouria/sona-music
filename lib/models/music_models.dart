@@ -1,19 +1,100 @@
 import 'package:material_ui/material_ui.dart';
 
+enum AppTab { home, library, player, similar, smartGuard }
+
+enum TrackRepeatMode { off, all, one }
+
+class WallpaperTheme {
+  final String id;
+  final String assetPath;
+  final String labelEn;
+  final String labelFa;
+  final Color primaryColor;
+  final Color secondaryColor;
+  final double scrimOpacity;
+
+  const WallpaperTheme({
+    required this.id,
+    required this.assetPath,
+    required this.labelEn,
+    required this.labelFa,
+    required this.primaryColor,
+    required this.secondaryColor,
+    this.scrimOpacity = 0.28,
+  });
+
+  String label(bool isFa) => isFa ? labelFa : labelEn;
+
+  static const List<WallpaperTheme> presets = [
+    WallpaperTheme(
+      id: 'aurora',
+      assetPath: 'assets/wallpapers/wall_aurora.jpg',
+      labelEn: 'Silver Aurora',
+      labelFa: 'شفق نقره‌ای',
+      primaryColor: Color(0xFF9AD8FF),
+      secondaryColor: Color(0xFF4A6FA5),
+      scrimOpacity: 0.28,
+    ),
+    WallpaperTheme(
+      id: 'earth',
+      assetPath: 'assets/wallpapers/wall_earth.jpg',
+      labelEn: 'Orbital Dawn',
+      labelFa: 'افق مدار',
+      primaryColor: Color(0xFF69C9FF),
+      secondaryColor: Color(0xFF1D4E89),
+      scrimOpacity: 0.30,
+    ),
+    WallpaperTheme(
+      id: 'sapphire',
+      assetPath: 'assets/wallpapers/wall_sapphire.jpg',
+      labelEn: 'Sapphire Dunes',
+      labelFa: 'کویر لاجوردی',
+      primaryColor: Color(0xFF64B5F6),
+      secondaryColor: Color(0xFFD4927A),
+      scrimOpacity: 0.24,
+    ),
+    WallpaperTheme(
+      id: 'twilight',
+      assetPath: 'assets/wallpapers/wall_twilight.jpg',
+      labelEn: 'Velvet Dusk',
+      labelFa: 'گرگ‌ومیش مخملی',
+      primaryColor: Color(0xFFD89BC2),
+      secondaryColor: Color(0xFF463B6B),
+      scrimOpacity: 0.26,
+    ),
+    WallpaperTheme(
+      id: 'milkyway',
+      assetPath: 'assets/wallpapers/wall_milkyway.jpg',
+      labelEn: 'Milky Way',
+      labelFa: 'راه شیری',
+      primaryColor: Color(0xFF8CC5FF),
+      secondaryColor: Color(0xFF284166),
+      scrimOpacity: 0.28,
+    ),
+    WallpaperTheme(
+      id: 'gargantua',
+      assetPath: 'assets/wallpapers/wall_gargantua.jpg',
+      labelEn: 'Event Horizon',
+      labelFa: 'افق رویداد',
+      primaryColor: Color(0xFFE9A86A),
+      secondaryColor: Color(0xFF5E8CA8),
+      scrimOpacity: 0.34,
+    ),
+  ];
+
+  static WallpaperTheme byId(String id) =>
+      presets.firstWhere((w) => w.id == id, orElse: () => presets.first);
+}
+
 class LyricLine {
-  final int? timeMs;
   final String text;
+  final int? timeMs;
 
-  const LyricLine({this.timeMs, required this.text});
+  const LyricLine({required this.text, this.timeMs});
 
-  Map<String, dynamic> toJson() => {
-        'timeMs': timeMs,
-        'text': text,
-      };
-
-  factory LyricLine.fromJson(Map<String, dynamic> map) => LyricLine(
-        timeMs: (map['timeMs'] as num?)?.toInt(),
-        text: map['text']?.toString() ?? '',
+  factory LyricLine.fromJson(Map<String, dynamic> json) => LyricLine(
+        text: json['text']?.toString() ?? '',
+        timeMs: (json['timeMs'] as num?)?.toInt(),
       );
 }
 
@@ -41,9 +122,9 @@ class Track {
   final bool isLiked;
   final bool isNew;
   final bool isLocal;
+  final int matchScore;
   final List<String> lyricsEn;
   final List<String> lyricsFa;
-  final int matchScore;
 
   const Track({
     required this.id,
@@ -69,17 +150,33 @@ class Track {
     this.isLiked = false,
     this.isNew = false,
     this.isLocal = false,
+    this.matchScore = 92,
     this.lyricsEn = const [],
     this.lyricsFa = const [],
-    this.matchScore = 92,
   });
 
-  String displayTitle(bool isFa) => isFa && titleFa.isNotEmpty ? titleFa : title;
-  String displayArtist(bool isFa) => isFa && artistFa.isNotEmpty ? artistFa : artist;
-  String displayAlbum(bool isFa) => isFa && albumFa.isNotEmpty ? albumFa : album;
-  String displayGenre(bool isFa) => isFa && genreFa.isNotEmpty ? genreFa : genre;
-  List<String> displayLyrics(bool isFa) =>
-      isFa && lyricsFa.isNotEmpty ? lyricsFa : lyricsEn;
+  String displayTitle(bool isFa) => isFa ? titleFa : title;
+  String displayArtist(bool isFa) => isFa ? artistFa : artist;
+  String displayAlbum(bool isFa) => isFa ? albumFa : album;
+  String displayGenre(bool isFa) => isFa ? genreFa : genre;
+
+  List<String> displayLyrics(bool isFa) {
+    final list = isFa ? lyricsFa : lyricsEn;
+    if (list.isNotEmpty) return list;
+    return isFa
+        ? [
+            'در سکوتِ نور و شیشه، موجِ صدا جان می‌گیرد',
+            'هر نت مثل نسیمی آرام بر افق شب می‌نشیند',
+            'چشم‌هایت را ببند و با ریتمِ آرام همراه شو',
+            'سُنا — صدایی شفاف، بی‌تکرار و همیشه زنده',
+          ]
+        : [
+            'Through velvet glass and quiet light, sound wakes',
+            'Every chord floats softly across the midnight rim',
+            'Close your eyes and drift inside the pulse',
+            'Sona — crystal clear, effortless, alive',
+          ];
+  }
 
   Track copyWith({
     String? title,
@@ -90,13 +187,13 @@ class Track {
     String? albumFa,
     String? genre,
     String? genreFa,
+    int? durationMs,
     String? coverFilePath,
     Color? primaryColor,
     Color? secondaryColor,
-    int? playCount,
     bool? isLiked,
+    int? playCount,
     bool? isNew,
-    int? durationMs,
   }) {
     return Track(
       id: id,
@@ -122,9 +219,9 @@ class Track {
       isLiked: isLiked ?? this.isLiked,
       isNew: isNew ?? this.isNew,
       isLocal: isLocal,
+      matchScore: matchScore,
       lyricsEn: lyricsEn,
       lyricsFa: lyricsFa,
-      matchScore: matchScore,
     );
   }
 }
@@ -133,7 +230,7 @@ class BlockedDuplicate {
   final String id;
   final String title;
   final String artist;
-  final String reasonKey; // 'hash_match' | 'meta_match'
+  final String reasonKey;
   final String matchedTitle;
   final String fingerprint;
   final DateTime detectedAt;
@@ -155,20 +252,18 @@ class BlockedDuplicate {
         'reasonKey': reasonKey,
         'matchedTitle': matchedTitle,
         'fingerprint': fingerprint,
-        'detectedAtMs': detectedAt.millisecondsSinceEpoch,
+        'detectedAt': detectedAt.toIso8601String(),
       };
 
-  factory BlockedDuplicate.fromJson(Map<String, dynamic> map) {
+  factory BlockedDuplicate.fromJson(Map<String, dynamic> json) {
     return BlockedDuplicate(
-      id: map['id']?.toString() ?? 'dup',
-      title: map['title']?.toString() ?? '',
-      artist: map['artist']?.toString() ?? '',
-      reasonKey: map['reasonKey']?.toString() ?? 'meta_match',
-      matchedTitle: map['matchedTitle']?.toString() ?? '',
-      fingerprint: map['fingerprint']?.toString() ?? '000000000000',
-      detectedAt: DateTime.fromMillisecondsSinceEpoch(
-        (map['detectedAtMs'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
-      ),
+      id: json['id']?.toString() ?? 'dup',
+      title: json['title']?.toString() ?? 'Unknown',
+      artist: json['artist']?.toString() ?? 'Unknown',
+      reasonKey: json['reasonKey']?.toString() ?? 'meta_match',
+      matchedTitle: json['matchedTitle']?.toString() ?? 'Unknown',
+      fingerprint: json['fingerprint']?.toString() ?? '0000',
+      detectedAt: DateTime.tryParse(json['detectedAt']?.toString() ?? '') ?? DateTime.now(),
     );
   }
 }
@@ -204,7 +299,7 @@ class EqPreset {
   final String id;
   final String nameFa;
   final String nameEn;
-  final List<double> gains; // 5 bands: 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz (-1..1)
+  final List<double> gains;
 
   const EqPreset({
     required this.id,
@@ -215,7 +310,3 @@ class EqPreset {
 
   String name(bool isFa) => isFa ? nameFa : nameEn;
 }
-
-enum TrackRepeatMode { off, all, one }
-
-enum AppTab { home, library, player, similar, smartGuard }

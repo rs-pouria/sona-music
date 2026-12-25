@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../data/demo_library.dart';
 import '../l10n/app_strings.dart';
+import '../models/music_models.dart';
 import '../state/app_controller.dart';
 import '../theme/glass_widgets.dart';
 
@@ -238,13 +239,108 @@ class SmartGuardScreen extends StatelessWidget {
 
         const SizedBox(height: 24),
 
+        // SECTION 0: Curated Wallpaper Theme Gallery (user's 6 selected backgrounds!)
+        _SectionLabel(label: s.t('wallpaper_section')),
+        SizedBox(
+          height: 118,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: WallpaperTheme.presets.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (_, i) {
+              final w = WallpaperTheme.presets[i];
+              final selected = c.wallpaperId == w.id;
+              return IosPressScale(
+                pressedScale: 0.92,
+                onTap: () => c.setWallpaper(w.id),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 240),
+                  width: 82,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: selected
+                          ? w.primaryColor
+                          : Colors.white.withValues(alpha: 0.16),
+                      width: selected ? 2.0 : 0.9,
+                    ),
+                    boxShadow: selected
+                        ? [
+                            BoxShadow(
+                              color: w.primaryColor.withValues(alpha: 0.45),
+                              blurRadius: 14,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(
+                          w.assetPath,
+                          fit: BoxFit.cover,
+                          cacheWidth: 180,
+                        ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.72),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 4,
+                          right: 4,
+                          bottom: 6,
+                          child: Text(
+                            w.label(isFa),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (selected)
+                          const Positioned(
+                            top: 6,
+                            right: 6,
+                            child: Icon(
+                              Icons.check_circle_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+
+        const SizedBox(height: 22),
+
         // SECTION 1: Appearance & Language (iOS Inset Grouped Glass!)
         _SectionLabel(label: s.t('settings_sec_appearance')),
         GlassCard(
           borderRadius: 26,
           blurSigma: c.glassBlurSigma,
-          fillOpacity: 0.085,
-          borderOpacity: 0.16,
+          fillOpacity: 0.12,
+          borderOpacity: 0.22,
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
@@ -292,20 +388,28 @@ class SmartGuardScreen extends StatelessWidget {
                 ),
               ],
               _Hairline(),
+              _IosSwitchTile(
+                icon: Icons.auto_awesome_rounded,
+                iconBg: const Color(0xFF64D2FF),
+                label: s.t('shader_setting'),
+                value: c.useLiquidShader,
+                onChanged: c.setUseLiquidShader,
+              ),
+              _Hairline(),
               _IosSliderTile(
                 icon: Icons.blur_on_rounded,
                 iconBg: const Color(0xFF32ADE6),
                 label: s.t('glass_blur'),
-                value: c.glassBlurSigma,
-                min: 6,
-                max: 36,
+                value: c.glassBlurSigma.clamp(8.0, 22.0),
+                min: 8,
+                max: 22,
                 onChanged: c.setGlassBlurSigma,
               ),
               _Hairline(),
               _IosSliderTile(
-                icon: Icons.auto_awesome_rounded,
+                icon: Icons.brightness_6_rounded,
                 iconBg: const Color(0xFFBF5AF2),
-                label: s.t('ambient_glow'),
+                label: s.t('glass_frost_label'),
                 value: c.ambientIntensity,
                 min: 0.2,
                 max: 1.0,
@@ -572,7 +676,7 @@ class SmartGuardScreen extends StatelessWidget {
                 icon: Icons.info_outline_rounded,
                 iconBg: const Color(0xFF8E8E93),
                 label: s.t('scan_info_title'),
-                trailingText: 'v2.0.0',
+                trailingText: 'v3.0.0',
                 isFa: isFa,
                 onTap: () => _openScanDetailsSheet(context),
               ),

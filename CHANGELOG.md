@@ -4,6 +4,14 @@
 
 ---
 
+## [v3.0.0] — 2026-12-25
+### Zero-Crash Rebuild · GLSL Liquid Shader · 6 Curated Wallpapers
+- **رفع کامل باگ‌های ورود و خروج و کرش پس‌زمینه**: استفاده از `WeakReference` برای `MainActivity`، افزودن گارد `isAlive`، تصحیح ترتیب `setOnPreparedListener` پیش از `prepareAsync()`، آزادسازی `AudioFocus`، توقف ایمن `SonaPlaybackService` در `onDestroy()` و تم تیره‌ی یکپارچه‌ی `#04050A` در `values/styles.xml` و `values-night/styles.xml`.
+- **شروع آرام و بدون لگ**: مقدار اولیه `_isPlaying = false` روی اندروید (حذف شروع ناگهانی Foreground Service هنگام لود سرد)، دیالوگ مجوز هم‌زمان پس از تثبیت فریم اول (`1100ms`)، و مدیریت کامل `WidgetsBindingObserver` + `PopScope`.
+- **حذف لگ اسکرول و معماری ۱۲۰fps**: حذف `BackdropFilter` از داخل آیتم‌های اسکرول‌شونده (`ListView`/`GridView`) و نگه‌داری بلور زنده فقط روی داک، مینی‌پلیر و شیت‌ها داخل `RepaintBoundary`.
+- **شیدر اختصاصی GPU (`shaders/liquid_glass.frag`)**: انعکاس موج‌دار نور و کائوستیک‌های شیشه‌ای روان با قابلیت خاموش/روشن کردن در تنظیمات.
+- **گالری ۶ پس‌زمینه‌ی لوکس**: شفق نقره‌ای (`Aurora`)، افق مدار (`Earth`)، کویر لاجوردی (`Sapphire`)، گرگ‌ومیش مخملی (`Twilight`)، راه شیری (`Milky Way`) و افق رویداد (`Gargantua`) قابل تعویض آنی از خانه و تنظیمات.
+
 ## [v2.0.0] — 2026-12-25
 ### Semi-Jelly Liquid Glass & Xiaomi HyperOS 3+ Edition
 - **بازطراحی کامل `GlassCard` و `FloatingGlassMiniPlayer`**: حذف کامل سایه‌های تیره و عمودی، افزودن بازتاب نوری لبه‌ی بالا (`Curved Specular Catchlight`) و حاشیه‌ی شکست نور دو‌لایه (`Dual-Edge Refraction Rim`).

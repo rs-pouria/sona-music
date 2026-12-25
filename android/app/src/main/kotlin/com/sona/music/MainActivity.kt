@@ -16,9 +16,12 @@ import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaMetadata
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.MediaScannerConnection
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -34,6 +37,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
@@ -51,7 +55,7 @@ class MainActivity : FlutterActivity() {
         private const val METHOD_CHANNEL = "com.auraglass.music/engine"
         private const val EVENT_CHANNEL = "com.auraglass.music/events"
         private const val REQ_AUDIO_PERMISSION = 4102
-        private const val NOTIF_CHANNEL_ID = "sona_playback_channel"
+        private const val NOTIF_CHANNEL_ID = "sona_media_session_v2"
         private const val NOTIF_ID = 7071
 
         private val AUDIO_EXTENSIONS = setOf(
@@ -65,13 +69,13 @@ class MainActivity : FlutterActivity() {
         @Volatile
         private var instance: MainActivity? = null
 
-        fun dispatchRemoteControl(cmd: String) {
-            instance?.emitEvent(
-                mapOf(
-                    "type" to "remote_control",
-                    "command" to cmd
-                )
+        fun dispatchRemoteControl(cmd: String, seekMs: Long? = null) {
+            val payload = mutableMapOf<String, Any?>(
+                "type" to "remote_control",
+                "command" to cmd
             )
+            if (seekMs != null) payload["positionMs"] = seekMs.toInt()
+            instance?.emitEvent(payload)
         }
     }
 
@@ -90,28 +94,39 @@ class MainActivity : FlutterActivity() {
     private var focusRequest: AudioFocusRequest? = null
     private var volumeLevel: Float = 1.0f
 
+    private var mediaSession: MediaSession? = null
     private var notificationManager: NotificationManager? = null
     private var notificationEnabled: Boolean = true
     private var lastTitle: String = "Sona"
     private var lastArtist: String = "سُنا"
+    private var lastAlbum: String = "Sona Audio"
+    private var lastDurationMs: Long = 0L
+    private var lastPositionMs: Long = 0L
+    private var lastAccentColor: Int = Color.parseColor("#6D439B")
     private var lastCoverPath: String? = null
     private var lastCoverAsset: String? = null
     private var lastPlaying: Boolean = false
+    private var lastCoverBitmap: Bitmap? = null
 
     private val progressRunnable = object : Runnable {
         override fun run() {
             val mp = mediaPlayer
             if (mp != null && mp.isPlaying) {
+                val pos = mp.currentPosition.toLong()
+                val dur = mp.duration.coerceAtLeast(0).toLong()
+                lastPositionMs = pos
+                if (dur > 0) lastDurationMs = dur
+                updateMediaSessionPlaybackState(true, pos)
                 emitEvent(
                     mapOf(
                         "type" to "playback",
-                        "positionMs" to mp.currentPosition,
-                        "durationMs" to mp.duration.coerceAtLeast(0),
+                        "positionMs" to pos.toInt(),
+                        "durationMs" to dur.toInt(),
                         "isPlaying" to true,
                         "completed" to false
                     )
                 )
-                mainHandler.postDelayed(this, 250L)
+                mainHandler.postDelayed(this, 350L)
             }
         }
     }
@@ -124,8 +139,95 @@ class MainActivity : FlutterActivity() {
         window.navigationBarColor = Color.TRANSPARENT
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        initMediaSession()
         createNotificationChannel()
         registerMediaObserver()
+    }
+
+    private fun initMediaSession() {
+        try {
+            mediaSession = MediaSession(this, "SonaMediaSession").apply {
+                setCallback(object : MediaSession.Callback() {
+                    override fun onPlay() {
+                        dispatchRemoteControl("play")
+                    }
+
+                    override fun onPause() {
+                        dispatchRemoteControl("pause")
+                    }
+
+                    override fun onSkipToNext() {
+                        dispatchRemoteControl("next")
+                    }
+
+                    override fun onSkipToPrevious() {
+                        dispatchRemoteControl("prev")
+                    }
+
+                    override fun onSeekTo(pos: Long) {
+                        val safe = pos.coerceAtLeast(0L)
+                        lastPositionMs = safe
+                        try {
+                            mediaPlayer?.seekTo(safe.toInt())
+                        } catch (_: Exception) {
+                        }
+                        updateMediaSessionPlaybackState(lastPlaying, safe)
+                        dispatchRemoteControl("seek", safe)
+                    }
+
+                    override fun onStop() {
+                        dispatchRemoteControl("pause")
+                    }
+                })
+                isActive = true
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun updateMediaSessionMetadata(
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        coverBmp: Bitmap?
+    ) {
+        val session = mediaSession ?: return
+        try {
+            val builder = MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs.coerceAtLeast(0L))
+            if (coverBmp != null) {
+                builder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, coverBmp)
+                builder.putBitmap(MediaMetadata.METADATA_KEY_ART, coverBmp)
+                builder.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, coverBmp)
+            }
+            session.setMetadata(builder.build())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun updateMediaSessionPlaybackState(isPlaying: Boolean, positionMs: Long) {
+        val session = mediaSession ?: return
+        try {
+            val actions = PlaybackState.ACTION_PLAY or
+                PlaybackState.ACTION_PAUSE or
+                PlaybackState.ACTION_PLAY_PAUSE or
+                PlaybackState.ACTION_SKIP_TO_NEXT or
+                PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                PlaybackState.ACTION_SEEK_TO or
+                PlaybackState.ACTION_STOP
+            val state = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+            val pbState = PlaybackState.Builder()
+                .setActions(actions)
+                .setState(state, positionMs.coerceAtLeast(0L), if (isPlaying) 1.0f else 0.0f)
+                .build()
+            session.setPlaybackState(pbState)
+            session.isActive = true
+        } catch (_: Exception) {
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -195,6 +297,7 @@ class MainActivity : FlutterActivity() {
                         try {
                             mediaPlayer?.let {
                                 if (it.isPlaying) it.pause()
+                                lastPositionMs = it.currentPosition.toLong()
                                 emitEvent(
                                     mapOf(
                                         "type" to "playback",
@@ -205,6 +308,8 @@ class MainActivity : FlutterActivity() {
                                     )
                                 )
                             }
+                            lastPlaying = false
+                            updateMediaSessionPlaybackState(false, lastPositionMs)
                             mainHandler.removeCallbacks(progressRunnable)
                             result.success(true)
                         } catch (_: Exception) {
@@ -216,6 +321,8 @@ class MainActivity : FlutterActivity() {
                             requestAudioFocus()
                             mediaPlayer?.let {
                                 it.start()
+                                lastPlaying = true
+                                updateMediaSessionPlaybackState(true, it.currentPosition.toLong())
                                 startProgressTicker()
                             }
                             result.success(true)
@@ -224,16 +331,18 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "seekTo" -> {
-                        val posMs = call.argument<Int>("positionMs") ?: 0
+                        val posMs = (call.argument<Int>("positionMs") ?: 0).coerceAtLeast(0)
+                        lastPositionMs = posMs.toLong()
                         try {
-                            mediaPlayer?.seekTo(posMs.coerceAtLeast(0))
-                            result.success(true)
+                            mediaPlayer?.seekTo(posMs)
                         } catch (_: Exception) {
-                            result.success(false)
                         }
+                        updateMediaSessionPlaybackState(lastPlaying, lastPositionMs)
+                        result.success(true)
                     }
                     "stop" -> {
                         releasePlayer()
+                        updateMediaSessionPlaybackState(false, 0L)
                         notificationManager?.cancel(NOTIF_ID)
                         result.success(true)
                     }
@@ -244,24 +353,72 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "updateNowPlaying" -> {
-                        lastTitle = call.argument<String>("title") ?: "Sona"
-                        lastArtist = call.argument<String>("artist") ?: "سُنا"
-                        lastPlaying = call.argument<Boolean>("isPlaying") ?: false
-                        lastCoverPath = call.argument<String>("coverFilePath")
-                        lastCoverAsset = call.argument<String>("coverAsset")
+                        val newTitle = call.argument<String>("title") ?: "Sona"
+                        val newArtist = call.argument<String>("artist") ?: "سُنا"
+                        val newAlbum = call.argument<String>("album") ?: "Sona"
+                        val newDur = (call.argument<Int>("durationMs") ?: 0).toLong().coerceAtLeast(0L)
+                        val newPos = (call.argument<Int>("positionMs") ?: 0).toLong().coerceAtLeast(0L)
+                        val newColor = call.argument<Int>("accentColor") ?: lastAccentColor
+                        val newPlaying = call.argument<Boolean>("isPlaying") ?: false
+                        val newCoverPath = call.argument<String>("coverFilePath")
+                        val newCoverAsset = call.argument<String>("coverAsset")
                         notificationEnabled = call.argument<Boolean>("showNotification") ?: true
+
+                        val coverChanged = newCoverPath != lastCoverPath || newCoverAsset != lastCoverAsset
+                        val metaChanged = coverChanged || newTitle != lastTitle || newArtist != lastArtist || newDur != lastDurationMs
+
+                        lastTitle = newTitle
+                        lastArtist = newArtist
+                        lastAlbum = newAlbum
+                        if (newDur > 0) lastDurationMs = newDur
+                        lastPositionMs = newPos
+                        lastAccentColor = newColor
+                        lastPlaying = newPlaying
+                        lastCoverPath = newCoverPath
+                        lastCoverAsset = newCoverAsset
+
                         ioExecutor.execute {
-                            val bmp = loadCoverBitmap(lastCoverPath, lastCoverAsset)
+                            val bmp = if (coverChanged || lastCoverBitmap == null) {
+                                loadCoverBitmap(lastCoverPath, lastCoverAsset)?.also {
+                                    lastCoverBitmap = it
+                                }
+                            } else {
+                                lastCoverBitmap
+                            }
                             mainHandler.post {
-                                SonaWidgetProvider.updateAll(
-                                    this,
-                                    lastTitle,
-                                    lastArtist,
-                                    lastPlaying,
-                                    bmp
-                                )
+                                if (metaChanged) {
+                                    updateMediaSessionMetadata(
+                                        lastTitle,
+                                        lastArtist,
+                                        lastAlbum,
+                                        lastDurationMs,
+                                        bmp
+                                    )
+                                    SonaWidgetProvider.updateAll(
+                                        this,
+                                        lastTitle,
+                                        lastArtist,
+                                        lastPlaying,
+                                        bmp
+                                    )
+                                } else {
+                                    SonaWidgetProvider.updateAll(
+                                        this,
+                                        lastTitle,
+                                        lastArtist,
+                                        lastPlaying,
+                                        bmp
+                                    )
+                                }
+                                updateMediaSessionPlaybackState(lastPlaying, lastPositionMs)
                                 if (notificationEnabled) {
-                                    postMediaNotification(lastTitle, lastArtist, lastPlaying, bmp)
+                                    postModernMediaNotification(
+                                        lastTitle,
+                                        lastArtist,
+                                        lastPlaying,
+                                        lastAccentColor,
+                                        bmp
+                                    )
                                 } else {
                                     notificationManager?.cancel(NOTIF_ID)
                                 }
@@ -272,8 +429,9 @@ class MainActivity : FlutterActivity() {
                     "fetchOnlineLyrics" -> {
                         val title = call.argument<String>("title") ?: ""
                         val artist = call.argument<String>("artist") ?: ""
+                        val durationSec = ((call.argument<Int>("durationMs") ?: 0) / 1000)
                         ioExecutor.execute {
-                            val response = fetchLyricsFromLrclib(title, artist)
+                            val response = fetchLyricsSmart(title, artist, durationSec)
                             mainHandler.post { result.success(response) }
                         }
                     }
@@ -309,11 +467,12 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 NOTIF_CHANNEL_ID,
-                "Sona Playback Controls",
+                "Sona Media Player",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Quick playback controls for Sona Music Player"
+                description = "Modern lockscreen and shade media controls for Sona"
                 setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             notificationManager?.createNotificationChannel(channel)
         }
@@ -321,24 +480,44 @@ class MainActivity : FlutterActivity() {
 
     private fun loadCoverBitmap(filePath: String?, assetPath: String?): Bitmap? {
         try {
-            if (!filePath.isNullOrBlank()) {
-                val f = File(filePath)
-                if (f.exists()) return BitmapFactory.decodeFile(f.absolutePath)
+            val decoded = when {
+                !filePath.isNullOrBlank() && File(filePath).exists() ->
+                    BitmapFactory.decodeFile(filePath)
+                !assetPath.isNullOrBlank() ->
+                    assets.open("flutter_assets/$assetPath").use { BitmapFactory.decodeStream(it) }
+                else -> null
             }
-            if (!assetPath.isNullOrBlank()) {
-                assets.open("flutter_assets/$assetPath").use {
-                    return BitmapFactory.decodeStream(it)
+            if (decoded != null) {
+                // High crisp resolution (512px max) for Android 16/17 & Xiaomi HyperOS blur cards
+                val maxSide = 512
+                val w = decoded.width
+                val h = decoded.height
+                if (w > maxSide || h > maxSide) {
+                    val scale = maxSide.toFloat() / maxOf(w, h)
+                    return Bitmap.createScaledBitmap(
+                        decoded,
+                        (w * scale).toInt().coerceAtLeast(1),
+                        (h * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
                 }
+                return decoded
             }
         } catch (_: Exception) {
         }
         return BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
     }
 
-    private fun postMediaNotification(
+    /**
+     * Modern MediaSession-backed Notification styled automatically by Android 13-17, Pixel,
+     * Samsung One UI, and Xiaomi HyperOS with blurred album art, wavy seekbar, lockscreen controls,
+     * and headset/Bluetooth actions!
+     */
+    private fun postModernMediaNotification(
         title: String,
         artist: String,
         isPlaying: Boolean,
+        accentColor: Int,
         coverBmp: Bitmap?
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -361,7 +540,7 @@ class MainActivity : FlutterActivity() {
 
             val prevAction = Notification.Action.Builder(
                 R.drawable.ic_sona_prev,
-                "Prev",
+                "Previous",
                 SonaWidgetProvider.actionPendingIntent(this, SonaWidgetProvider.ACTION_PREV, 201)
             ).build()
             val toggleAction = Notification.Action.Builder(
@@ -390,58 +569,183 @@ class MainActivity : FlutterActivity() {
                 .setContentIntent(contentPending)
                 .setOngoing(isPlaying)
                 .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setColor(accentColor)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setCategory(Notification.CATEGORY_TRANSPORT)
                 .addAction(prevAction)
                 .addAction(toggleAction)
                 .addAction(nextAction)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                builder.setColorized(true)
+            }
             if (coverBmp != null) {
                 builder.setLargeIcon(coverBmp)
             }
-            builder.setStyle(
-                Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2)
-            )
+
+            val style = Notification.MediaStyle()
+                .setShowActionsInCompactView(0, 1, 2)
+            mediaSession?.sessionToken?.let { token ->
+                style.setMediaSession(token)
+            }
+            builder.setStyle(style)
 
             notificationManager?.notify(NOTIF_ID, builder.build())
         } catch (_: Exception) {
         }
     }
 
-    private fun fetchLyricsFromLrclib(title: String, artist: String): Map<String, Any?> {
-        return try {
-            val encTrack = URLEncoder.encode(title.trim(), "UTF-8")
-            val encArtist = URLEncoder.encode(artist.trim(), "UTF-8")
-            val url = URL("https://lrclib.net/api/get?track_name=$encTrack&artist_name=$encArtist")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 7000
-                readTimeout = 7000
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "SonaMusicPlayer/1.1.1")
+    /**
+     * Multi-stage LRCLIB synced lyrics fetcher:
+     * 1) Cleans noisy tags/brackets from track & artist names.
+     * 2) Tries exact /api/get first.
+     * 3) Automatically falls back to fuzzy /api/search picking best synced match!
+     * 4) Parses real [mm:ss.xx] timestamps into structured items for millisecond-accurate sync & tap-to-seek!
+     */
+    private fun fetchLyricsSmart(rawTitle: String, rawArtist: String, durationSec: Int): Map<String, Any?> {
+        val cleanTitle = cleanSearchQuery(rawTitle)
+        val cleanArtist = cleanSearchQuery(rawArtist).let {
+            if (it.equals("unknown artist", true) || it.equals("unknown", true)) "" else it
+        }
+
+        // Stage 1: Exact /api/get
+        try {
+            if (cleanTitle.isNotBlank()) {
+                val encTrack = URLEncoder.encode(cleanTitle, "UTF-8")
+                val encArtist = URLEncoder.encode(cleanArtist, "UTF-8")
+                val durParam = if (durationSec > 10) "&duration=$durationSec" else ""
+                val obj = httpGetJson("https://lrclib.net/api/get?track_name=$encTrack&artist_name=$encArtist$durParam")
+                if (obj != null) {
+                    val parsed = parseLrclibObject(obj)
+                    if (parsed != null) return parsed
+                }
             }
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                conn.disconnect()
-                return mapOf("ok" to false, "lines" to emptyList<String>(), "source" to "lrclib")
-            }
-            val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-            conn.disconnect()
-            val obj = JSONObject(body)
-            val synced = obj.optString("syncedLyrics", "")
-            val plain = obj.optString("plainLyrics", "")
-            val raw = if (synced.isNotBlank()) synced else plain
-            val lines = raw
-                .lines()
-                .map { it.replace(Regex("^\\[\\d{2}:\\d{2}(\\.\\d{1,3})?]\\s*"), "").trim() }
-                .filter { it.isNotBlank() }
-                .take(80)
-            mapOf(
-                "ok" to lines.isNotEmpty(),
-                "lines" to lines,
-                "synced" to synced.isNotBlank(),
-                "source" to "LRCLIB"
-            )
         } catch (_: Exception) {
-            mapOf("ok" to false, "lines" to emptyList<String>(), "source" to "offline")
+        }
+
+        // Stage 2: Fuzzy /api/search fallback (handles Persian titles, remixes, slight spelling mismatches!)
+        try {
+            val q = "$cleanArtist $cleanTitle".trim().ifBlank { rawTitle.trim() }
+            val encQ = URLEncoder.encode(q, "UTF-8")
+            val body = httpGetString("https://lrclib.net/api/search?q=$encQ")
+            if (body != null && body.trimStart().startsWith("[")) {
+                val arr = JSONArray(body)
+                var bestSynced: JSONObject? = null
+                var bestPlain: JSONObject? = null
+                for (i in 0 until arr.length().coerceAtMost(8)) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val hasSynced = item.optString("syncedLyrics", "").isNotBlank()
+                    val hasPlain = item.optString("plainLyrics", "").isNotBlank()
+                    if (hasSynced && bestSynced == null) bestSynced = item
+                    if (hasPlain && bestPlain == null) bestPlain = item
+                }
+                val chosen = bestSynced ?: bestPlain
+                if (chosen != null) {
+                    val parsed = parseLrclibObject(chosen)
+                    if (parsed != null) return parsed
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        return mapOf(
+            "ok" to false,
+            "synced" to false,
+            "items" to emptyList<Map<String, Any?>>(),
+            "lines" to emptyList<String>(),
+            "source" to "not_found"
+        )
+    }
+
+    private fun parseLrclibObject(obj: JSONObject): Map<String, Any?>? {
+        val synced = obj.optString("syncedLyrics", "").trim()
+        val plain = obj.optString("plainLyrics", "").trim()
+        val timestampRegex = Regex("^\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]\\s*(.*)$")
+
+        if (synced.isNotBlank()) {
+            val items = mutableListOf<Map<String, Any?>>()
+            val plainLines = mutableListOf<String>()
+            for (rawLine in synced.lines()) {
+                val match = timestampRegex.matchEntire(rawLine.trim())
+                if (match != null) {
+                    val min = match.groupValues[1].toIntOrNull() ?: 0
+                    val sec = match.groupValues[2].toIntOrNull() ?: 0
+                    val fracStr = match.groupValues[3]
+                    val msPart = when (fracStr.length) {
+                        1 -> (fracStr.toIntOrNull() ?: 0) * 100
+                        2 -> (fracStr.toIntOrNull() ?: 0) * 10
+                        3 -> fracStr.toIntOrNull() ?: 0
+                        else -> 0
+                    }
+                    val text = match.groupValues[4].trim()
+                    if (text.isNotBlank()) {
+                        items.add(mapOf("timeMs" to (min * 60_000 + sec * 1_000 + msPart), "text" to text))
+                        plainLines.add(text)
+                    }
+                }
+            }
+            if (items.isNotEmpty()) {
+                return mapOf(
+                    "ok" to true,
+                    "synced" to true,
+                    "items" to items,
+                    "lines" to plainLines,
+                    "source" to "LRCLIB"
+                )
+            }
+        }
+
+        if (plain.isNotBlank()) {
+            val lines = plain.lines().map { it.trim() }.filter { it.isNotBlank() }.take(120)
+            if (lines.isNotEmpty()) {
+                val items = lines.map { mapOf("timeMs" to null, "text" to it) }
+                return mapOf(
+                    "ok" to true,
+                    "synced" to false,
+                    "items" to items,
+                    "lines" to lines,
+                    "source" to "LRCLIB"
+                )
+            }
+        }
+        return null
+    }
+
+    private fun cleanSearchQuery(input: String): String {
+        return input
+            .replace(Regex("\\s*\\((official|audio|video|lyrics|lyric|320|128|hq|hd|music|feat.*?|ft\\..*?)\\)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*\\[(official|audio|video|lyrics|320|128|hq|hd).*?]", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("(?i)\\b(320|128|mp3|flac|copy|remix|final)\\b"), "")
+            .replace('_', ' ')
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun httpGetJson(urlStr: String): JSONObject? {
+        val s = httpGetString(urlStr) ?: return null
+        return try {
+            JSONObject(s)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun httpGetString(urlStr: String): String? {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 8000
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "SonaMusicPlayer/1.2.0 (Android)")
+            setRequestProperty("Accept", "application/json")
+        }
+        return try {
+            val code = conn.responseCode
+            if (code in 200..299) {
+                BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+            } else null
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -516,21 +820,12 @@ class MainActivity : FlutterActivity() {
         val title: String,
         val artist: String,
         val album: String,
-        val albumId: Long,
         val durationMs: Long,
         val sizeBytes: Long,
         val dateAddedSec: Long,
-        val mimeType: String,
-        val source: String
+        val mimeType: String
     )
 
-    /**
-     * Ultra-fast two-phase multi-volume scanner:
-     * 1) Scans ALL MediaStore.Audio.Media volumes (internal + SD cards) WITHOUT strict IS_MUSIC filter.
-     * 2) Scans MediaStore.Files for audio extensions missed by MediaStore audio indexing (Telegram, Chrome, OPUS, M4A, FLAC).
-     * 3) Walks common music/download/Telegram folders directly and triggers MediaScannerConnection on newly found files.
-     * 4) Enriches embedded album art & genre asynchronously in background so UI populates in < 1 second!
-     */
     private fun performSmartDeviceScan(strictDupe: Boolean): Map<String, Any?> {
         val candidates = LinkedHashMap<String, CandidateAudio>()
         val seenPaths = HashSet<String>()
@@ -542,7 +837,6 @@ class MainActivity : FlutterActivity() {
 
         val coversDir = File(filesDir, "covers").apply { mkdirs() }
 
-        // --- SOURCE A: All MediaStore.Audio.Media volumes (internal + SD cards) ---
         val audioUris = mutableListOf<Uri>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
@@ -558,12 +852,11 @@ class MainActivity : FlutterActivity() {
             audioUris.add(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
         }
 
-        val audioProjection = mutableListOf(
+        val audioProjection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DISPLAY_NAME,
             MediaStore.Audio.Media.SIZE,
@@ -571,10 +864,9 @@ class MainActivity : FlutterActivity() {
             MediaStore.Audio.Media.MIME_TYPE,
             MediaStore.Audio.Media.IS_RINGTONE,
             MediaStore.Audio.Media.IS_ALARM,
-            MediaStore.Audio.Media.IS_NOTIFICATION
-        ).apply {
-            add(MediaStore.Audio.Media.DATA)
-        }.toTypedArray()
+            MediaStore.Audio.Media.IS_NOTIFICATION,
+            MediaStore.Audio.Media.DATA
+        )
 
         for (uri in audioUris) {
             try {
@@ -589,7 +881,6 @@ class MainActivity : FlutterActivity() {
                     val titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
                     val artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
                     val albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
-                    val albumIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
                     val durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
                     val nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
                     val sizeCol = cursor.getColumnIndex(MediaStore.Audio.Media.SIZE)
@@ -611,7 +902,6 @@ class MainActivity : FlutterActivity() {
                         if (!dataPath.isNullOrBlank() && isExcludedPath(dataPath)) continue
 
                         val durMs = if (durCol >= 0 && !cursor.isNull(durCol)) cursor.getLong(durCol).coerceAtLeast(0L) else 0L
-                        // Keep songs >= 5s OR unindexed duration (0) so we never drop valid files!
                         if (durMs in 1..4999) continue
 
                         val mediaId = cursor.getLong(idCol)
@@ -622,7 +912,7 @@ class MainActivity : FlutterActivity() {
                         val sizeBytes = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
                         val mimeType = (if (mimeCol >= 0) cursor.getString(mimeCol) else null)?.trim().orEmpty()
 
-                        if (sizeBytes in 1..16000) continue // skip tiny system clicks/beeps
+                        if (sizeBytes in 1..16000) continue
                         if (!isAudioFile(displayName, mimeType)) continue
 
                         val pathKey = dataPath?.lowercase(Locale.ROOT) ?: contentUri
@@ -636,12 +926,10 @@ class MainActivity : FlutterActivity() {
                             title = (if (titleCol >= 0) cursor.getString(titleCol) else null)?.trim().orEmpty(),
                             artist = (if (artistCol >= 0) cursor.getString(artistCol) else null)?.trim().orEmpty(),
                             album = (if (albumCol >= 0) cursor.getString(albumCol) else null)?.trim().orEmpty(),
-                            albumId = if (albumIdCol >= 0 && !cursor.isNull(albumIdCol)) cursor.getLong(albumIdCol) else -1L,
                             durationMs = durMs,
                             sizeBytes = sizeBytes,
                             dateAddedSec = if (addedCol >= 0 && !cursor.isNull(addedCol)) cursor.getLong(addedCol) else (System.currentTimeMillis() / 1000L),
-                            mimeType = mimeType,
-                            source = "mediastore"
+                            mimeType = mimeType
                         )
                         mediaStoreCount++
                     }
@@ -651,7 +939,6 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // --- SOURCE B: MediaStore.Files sweep (catches Telegram / Download / OPUS / FLAC tagged as generic file) ---
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val filesUri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -710,12 +997,10 @@ class MainActivity : FlutterActivity() {
                             title = "",
                             artist = "",
                             album = "",
-                            albumId = -1L,
                             durationMs = 0L,
                             sizeBytes = sizeBytes,
                             dateAddedSec = if (addedCol >= 0 && !cursor.isNull(addedCol)) cursor.getLong(addedCol) else (System.currentTimeMillis() / 1000L),
-                            mimeType = mimeType,
-                            source = "files"
+                            mimeType = mimeType
                         )
                         filesQueryCount++
                     }
@@ -724,7 +1009,6 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // --- SOURCE C: Direct Filesystem Scan across popular user folders (unindexed USB/Telegram/Download files) ---
         val unindexedPaths = mutableListOf<String>()
         try {
             val root = Environment.getExternalStorageDirectory()
@@ -760,12 +1044,10 @@ class MainActivity : FlutterActivity() {
                         title = "",
                         artist = "",
                         album = file.parentFile?.name ?: "Downloads",
-                        albumId = -1L,
                         durationMs = 0L,
                         sizeBytes = file.length(),
                         dateAddedSec = file.lastModified() / 1000L,
-                        mimeType = "",
-                        source = "disk"
+                        mimeType = ""
                     )
                     unindexedPaths.add(path)
                     directScanCount++
@@ -786,12 +1068,11 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // --- Build tracks + fast dedupe + instant album-art cache ---
         val tracks = mutableListOf<Map<String, Any?>>()
         val blockedDuplicates = mutableListOf<Map<String, Any?>>()
         val seenHashes = mutableMapOf<String, String>()
         val seenSignatures = mutableMapOf<String, String>()
-        val enrichmentQueue = mutableListOf<Triple<String, String, String?>>() // (idKey, contentUri, filePath)
+        val enrichmentQueue = mutableListOf<Triple<String, String, String?>>()
         var extractedCovers = 0
 
         for (c in candidates.values) {
@@ -834,9 +1115,8 @@ class MainActivity : FlutterActivity() {
             if (contentHash.isNotEmpty()) seenHashes[contentHash] = title
             if (meaningfulMeta) seenSignatures[signature] = title
 
-            // Instant check for already-cached cover file
             val cachedArtFile = File(coversDir, "${c.idKey}.jpg")
-            var coverPath: String? = if (cachedArtFile.exists() && cachedArtFile.length() > 500) {
+            val coverPath: String? = if (cachedArtFile.exists() && cachedArtFile.length() > 500) {
                 extractedCovers++
                 cachedArtFile.absolutePath
             } else {
@@ -882,7 +1162,6 @@ class MainActivity : FlutterActivity() {
             )
         }
 
-        // Launch non-blocking Phase 2 metadata & embedded cover extraction (first 60 tracks per scan!)
         if (enrichmentQueue.isNotEmpty()) {
             val batch = enrichmentQueue.take(60)
             coverExecutor.execute {
@@ -1104,6 +1383,8 @@ class MainActivity : FlutterActivity() {
                     }
                     it.isLooping = looping
                     it.start()
+                    lastPlaying = true
+                    updateMediaSessionPlaybackState(true, it.currentPosition.toLong())
                     startProgressTicker()
                 }
                 result.success(true)
@@ -1159,6 +1440,11 @@ class MainActivity : FlutterActivity() {
             mp.setOnPreparedListener { readyMp ->
                 if (startPosMs > 0) readyMp.seekTo(startPosMs)
                 readyMp.start()
+                lastPlaying = true
+                lastDurationMs = readyMp.duration.coerceAtLeast(0).toLong()
+                lastPositionMs = readyMp.currentPosition.toLong()
+                updateMediaSessionMetadata(lastTitle, lastArtist, lastAlbum, lastDurationMs, lastCoverBitmap)
+                updateMediaSessionPlaybackState(true, lastPositionMs)
                 startProgressTicker()
                 emitEvent(
                     mapOf(
@@ -1221,6 +1507,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         if (instance === this) instance = null
         releasePlayer()
+        mediaSession?.release()
+        mediaSession = null
         mediaChangeDebouncer?.let { mainHandler.removeCallbacks(it) }
         notificationManager?.cancel(NOTIF_ID)
         mediaObserver?.let {

@@ -386,18 +386,36 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                             Row(
                               children: [
                                 Icon(Icons.lyrics_rounded,
-                                    size: 18, color: Colors.white.withValues(alpha: 0.78)),
+                                    size: 18, color: Colors.white.withValues(alpha: 0.85)),
                                 const SizedBox(width: 7),
                                 Text(
                                   s.t('lyrics'),
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.88),
+                                  style: const TextStyle(
+                                    color: Colors.white,
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
+                                if (c.isCurrentLyricsSynced) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(8),
+                                      color: const Color(0xFF30D158).withValues(alpha: 0.24),
+                                    ),
+                                    child: Text(
+                                      s.t('lyrics_synced_badge'),
+                                      style: const TextStyle(
+                                        color: Color(0xFF6EF594),
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 const Spacer(),
-                                GestureDetector(
+                                IosPressScale(
                                   onTap: c.isFetchingLyrics ? null : c.fetchOnlineLyricsForCurrent,
                                   child: Container(
                                     padding:
@@ -446,33 +464,73 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 12),
                             Expanded(
                               child: ListView.builder(
                                 physics: const BouncingScrollPhysics(),
-                                itemCount: c.lyricsForCurrentTrack().length,
+                                itemCount: c.syncedLyricsForCurrentTrack().length,
                                 itemBuilder: (_, i) {
-                                  final lines = c.lyricsForCurrentTrack();
-                                  final activeLine = (c.progress * lines.length)
-                                      .floor()
-                                      .clamp(0, max(0, lines.length - 1));
-                                  final isCurrent = i == activeLine;
-                                  return Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 8),
-                                    child: Text(
-                                      lines[i],
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: isCurrent
-                                            ? Colors.white
-                                            : Colors.white.withValues(alpha: 0.42),
-                                        fontSize: isCurrent ? 18 : 15,
-                                        fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w400,
-                                        height: 1.5,
+                                  final lines = c.syncedLyricsForCurrentTrack();
+                                  final line = lines[i];
+                                  final activeIdx = c.activeLyricIndex();
+                                  final isCurrent = i == activeIdx;
+                                  final dist = (i - activeIdx).abs();
+                                  final opacity = isCurrent
+                                      ? 1.0
+                                      : dist == 1
+                                          ? 0.56
+                                          : 0.30;
+                                  return GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () {
+                                      if (line.timeMs != null) {
+                                        c.seekToMs(line.timeMs!);
+                                      } else {
+                                        c.seekToProgress(i / max(1, lines.length));
+                                      }
+                                    },
+                                    child: AnimatedOpacity(
+                                      duration: const Duration(milliseconds: 280),
+                                      opacity: opacity,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(vertical: 9),
+                                        child: AnimatedDefaultTextStyle(
+                                          duration: const Duration(milliseconds: 280),
+                                          curve: Curves.easeOutCubic,
+                                          style: TextStyle(
+                                            fontFamily: 'Vazirmatn',
+                                            color: Colors.white,
+                                            fontSize: isCurrent ? 19.5 : 15.5,
+                                            fontWeight:
+                                                isCurrent ? FontWeight.w700 : FontWeight.w400,
+                                            height: 1.48,
+                                            shadows: isCurrent
+                                                ? [
+                                                    Shadow(
+                                                      color: track.primaryColor
+                                                          .withValues(alpha: 0.85),
+                                                      blurRadius: 16,
+                                                    ),
+                                                  ]
+                                                : null,
+                                          ),
+                                          child: Text(
+                                            line.text,
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   );
                                 },
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              s.t('lyrics_tap_hint'),
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.38),
+                                fontSize: 10.5,
                               ),
                             ),
                           ],

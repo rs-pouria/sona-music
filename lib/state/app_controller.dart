@@ -99,10 +99,38 @@ class AppController extends ChangeNotifier {
   bool get isFetchingLyrics => _isFetchingLyrics;
   String? get toastMessage => _toastMessage;
 
-  List<String> lyricsForCurrentTrack() {
-    final cached = _onlineLyricsCache[currentTrack.id];
+  final Map<String, List<LyricLine>> _syncedLyricsCache = {};
+
+  List<LyricLine> syncedLyricsForCurrentTrack() {
+    final cached = _syncedLyricsCache[currentTrack.id];
     if (cached != null && cached.isNotEmpty) return cached;
-    return currentTrack.displayLyrics(isFa);
+    final legacy = _onlineLyricsCache[currentTrack.id];
+    if (legacy != null && legacy.isNotEmpty) {
+      return legacy.map((line) => LyricLine(text: line)).toList();
+    }
+    final local = currentTrack.displayLyrics(isFa);
+    return local.map((line) => LyricLine(text: line)).toList();
+  }
+
+  bool get isCurrentLyricsSynced {
+    final lines = syncedLyricsForCurrentTrack();
+    return lines.isNotEmpty && lines.any((l) => l.timeMs != null);
+  }
+
+  int activeLyricIndex() {
+    final lines = syncedLyricsForCurrentTrack();
+    if (lines.isEmpty) return 0;
+    if (lines.any((l) => l.timeMs != null)) {
+      var active = 0;
+      for (var i = 0; i < lines.length; i++) {
+        final ts = lines[i].timeMs;
+        if (ts != null && _positionMs >= ts) {
+          active = i;
+        }
+      }
+      return active;
+    }
+    return (progress * lines.length).floor().clamp(0, max(0, lines.length - 1));
   }
 
   EqPreset get activeEq => DemoLibrary.eqPresets.firstWhere(
@@ -237,6 +265,9 @@ class AppController extends ChangeNotifier {
         _extractedCoversCount++;
       }
       _rebuildActiveTracks();
+      if (currentTrack.id == id) {
+        unawaited(_syncSystemPlaybackUi());
+      }
       notifyListeners();
     } else if (type == 'remote_control') {
       final cmd = event['command']?.toString();
@@ -246,6 +277,13 @@ class AppController extends ChangeNotifier {
         unawaited(nextTrack());
       } else if (cmd == 'toggle') {
         unawaited(togglePlayPause());
+      } else if (cmd == 'play' && !_isPlaying) {
+        unawaited(togglePlayPause());
+      } else if (cmd == 'pause' && _isPlaying) {
+        unawaited(togglePlayPause());
+      } else if (cmd == 'seek') {
+        final posMs = (event['positionMs'] as num?)?.toInt() ?? 0;
+        unawaited(seekToMs(posMs));
       }
     } else if (type == 'media_changed' && _autoWatchEnabled && _hasAudioPermission && !_isScanning) {
       unawaited(runDeviceScan(silent: true));
@@ -257,6 +295,10 @@ class AppController extends ChangeNotifier {
     await _bridge.updateNowPlaying(
       title: t.displayTitle(isFa),
       artist: t.displayArtist(isFa),
+      album: t.displayAlbum(isFa),
+      durationMs: t.durationMs,
+      positionMs: _positionMs,
+      accentColor: t.primaryColor.toARGB32(),
       isPlaying: _isPlaying,
       coverFilePath: t.coverFilePath,
       coverAsset: t.coverAsset,
@@ -418,16 +460,38 @@ class AppController extends ChangeNotifier {
     _isFetchingLyrics = true;
     notifyListeners();
     final t = currentTrack;
-    final res = await _bridge.fetchOnlineLyrics(title: t.title, artist: t.artist);
+    final res = await _bridge.fetchOnlineLyrics(
+      title: t.title,
+      artist: t.artist,
+      durationMs: t.durationMs,
+    );
+    final rawItems = (res?['items'] as List?) ?? [];
     final rawLines = (res?['lines'] as List?)?.map((e) => e.toString()).toList() ?? [];
-    if (res?['ok'] == true && rawLines.isNotEmpty) {
-      _onlineLyricsCache[t.id] = rawLines;
+    if (res?['ok'] == true && (rawItems.isNotEmpty || rawLines.isNotEmpty)) {
+      if (rawItems.isNotEmpty) {
+        _syncedLyricsCache[t.id] = rawItems
+            .whereType<Map>()
+            .map((e) => LyricLine.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      } else {
+        _onlineLyricsCache[t.id] = rawLines;
+      }
       _showToast(s.t('lyrics_loaded_toast'));
     } else {
       _showToast(s.t('lyrics_offline_toast'));
     }
     _isFetchingLyrics = false;
     notifyListeners();
+  }
+
+  Future<void> seekToMs(int ms) async {
+    final dur = currentTrack.durationMs;
+    _positionMs = dur > 0 ? ms.clamp(0, dur) : ms.clamp(0, 35999000);
+    notifyListeners();
+    unawaited(_syncSystemPlaybackUi());
+    if (_bridge.isAndroid && currentTrack.isLocal) {
+      await _bridge.seekTo(_positionMs);
+    }
   }
 
   Future<void> playTrack(int index, {bool openPlayer = false}) async {

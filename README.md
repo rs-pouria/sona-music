@@ -9,8 +9,8 @@
 طراحی‌شده با زبان بصری **Glassmorphism** واقعی، هاله‌ی رنگی پویای هم‌رنگ با کاور هر آهنگ (**Adaptive Ambient Aurora**)، موتور بومی کشف خودکار و سپر جلوگیری از تکرار، ویجت شیشه‌ای صفحه اصلی، کنترل پخش در نوتیفیکیشن و دریافت آنلاین متن آهنگ.
 
 <p>
-  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/download/v1.1.1/Sona-v1.1.1-signed.apk">
-    <img src="https://img.shields.io/badge/دانلود_APK_امضاشده-v1.1.1-6C63FF?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
+  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/download/v1.2.0/Sona-v1.2.0-signed.apk">
+    <img src="https://img.shields.io/badge/دانلود_APK_امضاشده-v1.2.0-6C63FF?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
   </a>
   <img src="https://img.shields.io/badge/Android-7.0_→_16-2CE3B5?style=for-the-badge&logo=android&logoColor=white" alt="Android 7-16" />
   <img src="https://img.shields.io/badge/زبان-فارسی_RTL_%7C_English_LTR-9BE6FF?style=for-the-badge" alt="Bilingual FA/EN" />
@@ -51,7 +51,7 @@
 
 ---
 
-## گالری تصاویر (نسخه‌ی v1.1.1)
+## گالری تصاویر (نسخه‌ی v1.2.0)
 
 ### پخش‌کننده مداری، متن آنلاین و کشف مشابه
 
@@ -75,9 +75,9 @@
 
 ## نصب سریع (APK رسمی و امضاشده)
 
-1. فایل امضاشده **[`Sona-v1.1.1-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v1.1.1/Sona-v1.1.1-signed.apk)** و فایل چک‌سام **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v1.1.1/SHA256SUMS.txt)** را مستقیماً از بخش **[Releases (`v1.1.1`)](https://github.com/poryarastegar813-boop/sona-music/releases/tag/v1.1.1)** دانلود کنید.
+1. فایل امضاشده **[`Sona-v1.2.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v1.2.0/Sona-v1.2.0-signed.apk)** و فایل چک‌سام **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v1.2.0/SHA256SUMS.txt)** را مستقیماً از بخش **[Releases (`v1.2.0`)](https://github.com/poryarastegar813-boop/sona-music/releases/tag/v1.2.0)** دانلود کنید.
 2. روی فایل APK بزنید و مجوز نصب برنامه (`Install unknown apps`) را در صورت نیاز فعال کنید.
-3. پس از ورود به برنامه، از تب **پایش (آیکون سپر)** دکمه‌ی **«اسکن عمیق حافظه»** را لمس کرده و مجوز دسترسی به فایل‌های صوتی را تأیید کنید.
+3. پس از ورود به برنامه، از تب **تنظیمات (آیکون کنترل)** می‌توانید کتابخانه را به‌روزرسانی کنید یا مجوز صوت را مدیریت کنید.
 4. برای اضافه‌کردن ویجت، انگشت خود را روی صفحه اصلی گوشی نگه دارید، وارد بخش **Widgets** شوید و **Sona Player** را روی صفحه بکشید.
 
 > [!NOTE]
@@ -128,6 +128,6 @@ flutter build apk --release
 
 <div align="center">
 
-ساخته‌شده با ❤️ و وسواس بالا در طراحی و مهندسی صدا — **سُنا (Sona v1.1.1)**
+ساخته‌شده با ❤️ و وسواس بالا در طراحی و مهندسی صدا — **سُنا (Sona v1.2.0)**
 
 </div>

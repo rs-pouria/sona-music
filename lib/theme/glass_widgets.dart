@@ -1,8 +1,59 @@
 import 'dart:math';
 import 'dart:ui';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/music_models.dart';
 import 'file_image_helper.dart';
+
+/// Fluid Apple-style spring scale press feedback with subtle haptic tap
+class IosPressScale extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final double pressedScale;
+  final bool enableHaptic;
+
+  const IosPressScale({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.pressedScale = 0.94,
+    this.enableHaptic = true,
+  });
+
+  @override
+  State<IosPressScale> createState() => _IosPressScaleState();
+}
+
+class _IosPressScaleState extends State<IosPressScale> {
+  bool _pressed = false;
+
+  void _setPressed(bool v) {
+    if (_pressed == v) return;
+    setState(() => _pressed = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: widget.onTap != null ? (_) => _setPressed(true) : null,
+      onTapUp: widget.onTap != null
+          ? (_) {
+              _setPressed(false);
+              if (widget.enableHaptic) HapticFeedback.lightImpact();
+              widget.onTap?.call();
+            }
+          : null,
+      onTapCancel: () => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressedScale : 1.0,
+        duration: Duration(milliseconds: _pressed ? 90 : 210),
+        curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
+        child: widget.child,
+      ),
+    );
+  }
+}
 
 class AmbientAuroraBackground extends StatelessWidget {
   final Color primaryColor;
@@ -547,12 +598,14 @@ class FloatingGlassDock extends StatelessWidget {
               ),
               _DockIcon(
                 icon: activeTab == AppTab.smartGuard
-                    ? Icons.shield_rounded
-                    : Icons.notifications_none_rounded,
+                    ? Icons.tune_rounded
+                    : Icons.tune_outlined,
                 active: activeTab == AppTab.smartGuard,
                 accent: currentTrack.primaryColor,
-                showDot: true,
-                onTap: () => onSelect(AppTab.smartGuard),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onSelect(AppTab.smartGuard);
+                },
               ),
             ],
           ),
@@ -566,14 +619,12 @@ class _DockIcon extends StatelessWidget {
   final IconData icon;
   final bool active;
   final Color accent;
-  final bool showDot;
   final VoidCallback onTap;
 
   const _DockIcon({
     required this.icon,
     required this.active,
     required this.accent,
-    this.showDot = false,
     required this.onTap,
   });
 
@@ -607,19 +658,6 @@ class _DockIcon extends StatelessWidget {
               size: 24,
               color: active ? Colors.white : Colors.white.withValues(alpha: 0.56),
             ),
-            if (showDot)
-              Positioned(
-                top: 10,
-                right: 11,
-                child: Container(
-                  width: 6.5,
-                  height: 6.5,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color(0xFF5AE8FF),
-                  ),
-                ),
-              ),
           ],
         ),
       ),

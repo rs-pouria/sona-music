@@ -84,56 +84,6 @@ class HomeScreen extends StatelessWidget {
           ],
         ),
 
-        const SizedBox(height: 16),
-
-        // Auto-Watch live indicator pill
-        Row(
-          children: [
-            GlassCard(
-              borderRadius: 18,
-              blurSigma: 18,
-              tintColor: c.autoWatchEnabled ? const Color(0xFF2CE3B5) : Colors.white,
-              fillOpacity: 0.12,
-              borderOpacity: 0.22,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              onTap: () => c.setTab(AppTab.smartGuard),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 7.5,
-                    height: 7.5,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: c.autoWatchEnabled ? const Color(0xFF44FFCA) : Colors.white38,
-                      boxShadow: c.autoWatchEnabled
-                          ? [const BoxShadow(color: Color(0xFF44FFCA), blurRadius: 8)]
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    s.t(c.autoWatchEnabled ? 'auto_watch_active' : 'auto_watch_paused'),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '· ${AppStrings.formatDigits('${c.blockedDuplicates.length}', c.usePersianDigits)} ${s.t('stat_blocked')}',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.65),
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-
         const SizedBox(height: 18),
 
         // Audio Permission Banner on Android if not yet granted

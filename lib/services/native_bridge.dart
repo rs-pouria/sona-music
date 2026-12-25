@@ -105,6 +105,10 @@ class NativeAudioBridge {
   Future<void> updateNowPlaying({
     required String title,
     required String artist,
+    String? album,
+    int durationMs = 0,
+    int positionMs = 0,
+    int? accentColor,
     required bool isPlaying,
     String? coverFilePath,
     String? coverAsset,
@@ -115,6 +119,10 @@ class NativeAudioBridge {
       await _method.invokeMethod('updateNowPlaying', {
         'title': title,
         'artist': artist,
+        'album': album ?? 'Sona',
+        'durationMs': durationMs,
+        'positionMs': positionMs,
+        'accentColor': accentColor,
         'isPlaying': isPlaying,
         'coverFilePath': coverFilePath,
         'coverAsset': coverAsset,
@@ -126,12 +134,14 @@ class NativeAudioBridge {
   Future<Map<String, dynamic>?> fetchOnlineLyrics({
     required String title,
     required String artist,
+    int durationMs = 0,
   }) async {
     if (!isAndroid) return null;
     try {
       final res = await _method.invokeMethod<dynamic>('fetchOnlineLyrics', {
         'title': title,
         'artist': artist,
+        'durationMs': durationMs,
       });
       if (res is Map) return Map<String, dynamic>.from(res);
     } catch (_) {}

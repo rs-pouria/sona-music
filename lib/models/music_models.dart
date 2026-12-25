@@ -1,5 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
+class LyricLine {
+  final int? timeMs;
+  final String text;
+
+  const LyricLine({this.timeMs, required this.text});
+
+  Map<String, dynamic> toJson() => {
+        'timeMs': timeMs,
+        'text': text,
+      };
+
+  factory LyricLine.fromJson(Map<String, dynamic> map) => LyricLine(
+        timeMs: (map['timeMs'] as num?)?.toInt(),
+        text: map['text']?.toString() ?? '',
+      );
+}
+
 class Track {
   final String id;
   final String title;

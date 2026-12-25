@@ -13,9 +13,11 @@ class AppController extends ChangeNotifier {
 
   StreamSubscription<Map<String, dynamic>>? _eventSub;
   Timer? _simTimer;
+  Timer? _persistTimer;
+  Timer? _startupScanTimer;
+  bool _disposed = false;
 
   List<Track> _tracks = DemoLibrary.initialTracks();
-  List<BlockedDuplicate> _blockedDuplicates = DemoLibrary.initialBlockedDuplicates();
   final List<SmartPlaylist> _customPlaylists = [];
 
   int _currentIndex = 0;
@@ -25,15 +27,14 @@ class AppController extends ChangeNotifier {
   TrackRepeatMode _repeatMode = TrackRepeatMode.all;
   AppTab _activeTab = AppTab.player;
 
-  String _language = 'fa'; // Default Persian as requested, switchable instantly to 'en'
+  String _language = 'fa';
   bool _usePersianDigits = true;
-  double _glassBlurSigma = 16.0;
+  double _glassBlurSigma = 12.0;
   double _ambientIntensity = 0.72;
   double _jellyIntensity = 0.80;
   String _wallpaperId = 'aurora';
+  GlassMaterialStyle _glassStyle = GlassMaterialStyle.hybrid;
   bool _useLiquidShader = true;
-  bool _autoWatchEnabled = true;
-  bool _strictDupeGuard = true;
   String _activeEqId = 'studio_glass';
 
   bool _isScanning = false;
@@ -43,14 +44,6 @@ class AppController extends ChangeNotifier {
   bool _showDemoTracks = true;
   bool _hasScannedOnce = false;
   List<Track> _localTracks = [];
-  int _mediaStoreCount = 0;
-  int _filesQueryCount = 0;
-  int _directScanCount = 0;
-  int _volumeCount = 1;
-  int _androidSdk = 0;
-  String? _lastScanError;
-  int _extractedCoversCount = 10;
-  int _newAddedCount = 4;
   String _searchQuery = '';
   int _librarySubTab = 0; // 0: Tracks, 1: Artists, 2: Albums, 3: Genres, 4: Playlists
   bool _showLyrics = false;
@@ -59,10 +52,8 @@ class AppController extends ChangeNotifier {
   final Map<String, List<String>> _onlineLyricsCache = {};
   String? _toastMessage;
   Timer? _toastTimer;
-  int _simTestStep = 0;
 
   List<Track> get tracks => _tracks;
-  List<BlockedDuplicate> get blockedDuplicates => _blockedDuplicates;
   int get currentIndex => _currentIndex.clamp(0, max(0, _tracks.length - 1));
   Track get currentTrack => _tracks[currentIndex];
   bool get isPlaying => _isPlaying;
@@ -80,9 +71,8 @@ class AppController extends ChangeNotifier {
   double get jellyIntensity => _jellyIntensity;
   String get wallpaperId => _wallpaperId;
   WallpaperTheme get activeWallpaper => WallpaperTheme.byId(_wallpaperId);
+  GlassMaterialStyle get glassStyle => _glassStyle;
   bool get useLiquidShader => _useLiquidShader;
-  bool get autoWatchEnabled => _autoWatchEnabled;
-  bool get strictDupeGuard => _strictDupeGuard;
   String get activeEqId => _activeEqId;
 
   bool get isScanning => _isScanning;
@@ -92,21 +82,19 @@ class AppController extends ChangeNotifier {
   bool get showDemoTracks => _showDemoTracks;
   bool get hasLocalTracks => _localTracks.isNotEmpty;
   int get localTracksCount => _localTracks.length;
-  int get mediaStoreCount => _mediaStoreCount;
-  int get filesQueryCount => _filesQueryCount;
-  int get directScanCount => _directScanCount;
-  int get volumeCount => _volumeCount;
-  int get androidSdk => _androidSdk;
-  String? get lastScanError => _lastScanError;
   bool get hasScannedOnce => _hasScannedOnce;
-  int get extractedCoversCount => _extractedCoversCount;
-  int get newAddedCount => _newAddedCount;
   String get searchQuery => _searchQuery;
   int get librarySubTab => _librarySubTab;
   bool get showLyrics => _showLyrics;
   bool get showNotificationControls => _showNotificationControls;
   bool get isFetchingLyrics => _isFetchingLyrics;
   String? get toastMessage => _toastMessage;
+
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
 
   final Map<String, List<LyricLine>> _syncedLyricsCache = {};
 
@@ -189,6 +177,7 @@ class AppController extends ChangeNotifier {
     bool? initialLyrics,
     int? initialLibraryTab,
     String? initialWallpaperId,
+    GlassMaterialStyle? initialGlassStyle,
   }) async {
     await _loadPersistedState();
     if (initialLang == 'en' || initialLang == 'fa') _language = initialLang!;
@@ -203,7 +192,10 @@ class AppController extends ChangeNotifier {
         WallpaperTheme.presets.any((w) => w.id == initialWallpaperId)) {
       _wallpaperId = initialWallpaperId;
     }
-    // Keep preview lively on web while Android starts calm (zero foreground service crash on launch)
+    if (initialGlassStyle != null) {
+      _glassStyle = initialGlassStyle;
+    }
+    // Keep preview lively on web while Android starts calm (zero foreground/launch spike)
     if (!_bridge.isAndroid) {
       _isPlaying = true;
     }
@@ -213,19 +205,22 @@ class AppController extends ChangeNotifier {
     if (autoStartPlaybackTimer) {
       _startFallbackTimer();
     }
-    unawaited(_syncSystemPlaybackUi());
     notifyListeners();
 
-    // Auto-request BOTH Music & Notification permissions smoothly after first frame settles
+    // Defer heavy native notification/permission/scan work until UI settles smoothly
     if (_bridge.isAndroid) {
-      final needsAny = !_hasAudioPermission || !_hasNotificationPermission;
-      if (!needsAny) {
-        unawaited(runDeviceScan(silent: true, fromAutoStart: true));
-      } else if (!_autoRequestedPermission) {
-        _autoRequestedPermission = true;
-        unawaited(_persistState());
-        Future.delayed(const Duration(milliseconds: 1100), () async {
+      _startupScanTimer?.cancel();
+      _startupScanTimer = Timer(const Duration(milliseconds: 1800), () async {
+        if (_disposed) return;
+        unawaited(_syncSystemPlaybackUi());
+        final needsAny = !_hasAudioPermission || !_hasNotificationPermission;
+        if (!needsAny) {
+          unawaited(runDeviceScan(silent: true, fromAutoStart: true));
+        } else if (!_autoRequestedPermission) {
+          _autoRequestedPermission = true;
+          unawaited(_persistState());
           final res = await _bridge.requestStartupPermissions();
+          if (_disposed) return;
           _hasAudioPermission = res['audio'] ?? _hasAudioPermission;
           _hasNotificationPermission = res['notification'] ?? _hasNotificationPermission;
           notifyListeners();
@@ -235,14 +230,17 @@ class AppController extends ChangeNotifier {
           if (_hasAudioPermission) {
             await runDeviceScan(silent: true, fromAutoStart: true);
           }
-        });
-      } else if (_hasAudioPermission) {
-        unawaited(runDeviceScan(silent: true, fromAutoStart: true));
-      }
+        } else if (_hasAudioPermission) {
+          unawaited(runDeviceScan(silent: true, fromAutoStart: true));
+        }
+      });
+    } else {
+      unawaited(_syncSystemPlaybackUi());
     }
   }
 
   void _handleNativeEvent(Map<String, dynamic> event) {
+    if (_disposed) return;
     final type = event['type']?.toString();
     if (type == 'playback') {
       final completed = event['completed'] == true;
@@ -251,7 +249,6 @@ class AppController extends ChangeNotifier {
         return;
       }
       if (!currentTrack.isLocal) {
-        // Demo loop audio is short (10s) so UI smoothly tracks full simulated duration
         return;
       }
       _positionMs = (event['positionMs'] as num?)?.toInt() ?? _positionMs;
@@ -291,9 +288,6 @@ class AppController extends ChangeNotifier {
         secondaryColor: newSecondary != null ? Color(newSecondary) : null,
         durationMs: (newDur != null && newDur > 0) ? newDur : null,
       );
-      if (newCover != null && newCover.isNotEmpty && prev.coverFilePath == null) {
-        _extractedCoversCount++;
-      }
       _rebuildActiveTracks();
       if (currentTrack.id == id) {
         unawaited(_syncSystemPlaybackUi());
@@ -315,7 +309,7 @@ class AppController extends ChangeNotifier {
         final posMs = (event['positionMs'] as num?)?.toInt() ?? 0;
         unawaited(seekToMs(posMs));
       }
-    } else if (type == 'media_changed' && _autoWatchEnabled && _hasAudioPermission && !_isScanning) {
+    } else if (type == 'media_changed' && _hasAudioPermission && !_isScanning) {
       unawaited(runDeviceScan(silent: true));
     }
   }
@@ -361,16 +355,22 @@ class AppController extends ChangeNotifier {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       _language = (map['language']?.toString() == 'en') ? 'en' : 'fa';
       _usePersianDigits = map['usePersianDigits'] as bool? ?? true;
-      _glassBlurSigma = (map['glassBlurSigma'] as num?)?.toDouble().clamp(8.0, 22.0) ?? 16.0;
+      _glassBlurSigma = (map['glassBlurSigma'] as num?)?.toDouble().clamp(6.0, 18.0) ?? 12.0;
       _ambientIntensity = (map['ambientIntensity'] as num?)?.toDouble().clamp(0.2, 1.0) ?? 0.72;
       _jellyIntensity = (map['jellyIntensity'] as num?)?.toDouble().clamp(0.0, 1.0) ?? 0.80;
       final savedWall = map['wallpaperId']?.toString();
       if (savedWall != null && WallpaperTheme.presets.any((w) => w.id == savedWall)) {
         _wallpaperId = savedWall;
       }
+      final savedStyle = map['glassStyle']?.toString();
+      if (savedStyle == 'liquid') {
+        _glassStyle = GlassMaterialStyle.liquid;
+      } else if (savedStyle == 'soft') {
+        _glassStyle = GlassMaterialStyle.soft;
+      } else if (savedStyle == 'hybrid') {
+        _glassStyle = GlassMaterialStyle.hybrid;
+      }
       _useLiquidShader = map['useLiquidShader'] as bool? ?? true;
-      _autoWatchEnabled = map['autoWatchEnabled'] as bool? ?? true;
-      _strictDupeGuard = map['strictDupeGuard'] as bool? ?? true;
       _showNotificationControls = map['showNotificationControls'] as bool? ?? true;
       _autoRequestedPermission = map['autoRequestedPermission'] as bool? ?? false;
       _showDemoTracks = map['showDemoTracks'] as bool? ?? true;
@@ -379,35 +379,37 @@ class AppController extends ChangeNotifier {
       if (likedIds.isNotEmpty) {
         _tracks = _tracks.map((t) => t.copyWith(isLiked: likedIds.contains(t.id))).toList();
       }
-      final dupList = map['blockedDuplicates'] as List?;
-      if (dupList != null && dupList.isNotEmpty) {
-        _blockedDuplicates = dupList
-            .whereType<Map>()
-            .map((e) => BlockedDuplicate.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-      }
     } catch (_) {}
   }
 
   Future<void> _persistState() async {
-    final payload = {
-      'language': _language,
-      'usePersianDigits': _usePersianDigits,
-      'glassBlurSigma': _glassBlurSigma,
-      'ambientIntensity': _ambientIntensity,
-      'jellyIntensity': _jellyIntensity,
-      'wallpaperId': _wallpaperId,
-      'useLiquidShader': _useLiquidShader,
-      'autoWatchEnabled': _autoWatchEnabled,
-      'strictDupeGuard': _strictDupeGuard,
-      'showNotificationControls': _showNotificationControls,
-      'autoRequestedPermission': _autoRequestedPermission,
-      'showDemoTracks': _showDemoTracks,
-      'activeEqId': _activeEqId,
-      'likedIds': _tracks.where((t) => t.isLiked).map((t) => t.id).toList(),
-      'blockedDuplicates': _blockedDuplicates.take(25).map((d) => d.toJson()).toList(),
-    };
-    await _bridge.saveState(jsonEncode(payload));
+    _persistTimer?.cancel();
+    _persistTimer = Timer(const Duration(milliseconds: 220), () {
+      if (_disposed) return;
+      final payload = {
+        'language': _language,
+        'usePersianDigits': _usePersianDigits,
+        'glassBlurSigma': _glassBlurSigma,
+        'ambientIntensity': _ambientIntensity,
+        'jellyIntensity': _jellyIntensity,
+        'wallpaperId': _wallpaperId,
+        'glassStyle': _glassStyle.name,
+        'useLiquidShader': _useLiquidShader,
+        'showNotificationControls': _showNotificationControls,
+        'autoRequestedPermission': _autoRequestedPermission,
+        'showDemoTracks': _showDemoTracks,
+        'activeEqId': _activeEqId,
+        'likedIds': _tracks.where((t) => t.isLiked).map((t) => t.id).toList(),
+      };
+      unawaited(_bridge.saveState(jsonEncode(payload)));
+    });
+  }
+
+  void setGlassStyle(GlassMaterialStyle style) {
+    if (_glassStyle == style) return;
+    _glassStyle = style;
+    notifyListeners();
+    unawaited(_persistState());
   }
 
   void setWallpaper(String id) {
@@ -520,25 +522,13 @@ class AppController extends ChangeNotifier {
   }
 
   void setGlassBlurSigma(double value) {
-    _glassBlurSigma = value.clamp(8.0, 22.0);
+    _glassBlurSigma = value.clamp(6.0, 18.0);
     notifyListeners();
     unawaited(_persistState());
   }
 
   void setAmbientIntensity(double value) {
     _ambientIntensity = value.clamp(0.2, 1.0);
-    notifyListeners();
-    unawaited(_persistState());
-  }
-
-  void setAutoWatchEnabled(bool value) {
-    _autoWatchEnabled = value;
-    notifyListeners();
-    unawaited(_persistState());
-  }
-
-  void setStrictDupeGuard(bool value) {
-    _strictDupeGuard = value;
     notifyListeners();
     unawaited(_persistState());
   }
@@ -744,19 +734,10 @@ class AppController extends ChangeNotifier {
         return;
       }
 
-      final res = await _bridge.scanDeviceAudio(strictDupe: _strictDupeGuard);
+      final res = await _bridge.scanDeviceAudio(strictDupe: true);
       _hasScannedOnce = true;
       if (res != null) {
         final rawTracks = (res['tracks'] as List?) ?? [];
-        final rawDupes = (res['blockedDuplicates'] as List?) ?? [];
-        final extracted = (res['extractedCovers'] as num?)?.toInt() ?? 0;
-
-        _mediaStoreCount = (res['mediaStoreCount'] as num?)?.toInt() ?? 0;
-        _filesQueryCount = (res['filesQueryCount'] as num?)?.toInt() ?? 0;
-        _directScanCount = (res['directScanCount'] as num?)?.toInt() ?? 0;
-        _volumeCount = (res['volumeCount'] as num?)?.toInt() ?? 1;
-        _androidSdk = (res['androidSdk'] as num?)?.toInt() ?? 0;
-        _lastScanError = res['errorMessage']?.toString();
 
         final palette = [
           (const Color(0xFF7B3FE4), const Color(0xFF28194E)),
@@ -826,24 +807,11 @@ class AppController extends ChangeNotifier {
         _localTracks = refreshedLocal;
 
         if (foundNow > 0) {
-          // Automatically focus real phone library on first successful scan!
           if (wasEmpty) {
             _showDemoTracks = false;
           }
-          _newAddedCount = foundNow;
-          _extractedCoversCount = extracted;
           _rebuildActiveTracks(resetCurrentIfChanged: wasEmpty);
           unawaited(_syncSystemPlaybackUi());
-        }
-
-        final parsedDupes = rawDupes
-            .whereType<Map>()
-            .map((e) => BlockedDuplicate.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-        if (parsedDupes.isNotEmpty) {
-          _blockedDuplicates = parsedDupes;
-        } else if (foundNow > 0) {
-          _blockedDuplicates = [];
         }
 
         _isScanning = false;
@@ -861,60 +829,11 @@ class AppController extends ChangeNotifier {
         return;
       }
     } else {
-      await Future.delayed(const Duration(milliseconds: 950));
+      await Future.delayed(const Duration(milliseconds: 520));
     }
 
     _isScanning = false;
     if (!silent) _showToast(s.t('scan_complete_msg'));
-    notifyListeners();
-    unawaited(_persistState());
-  }
-
-  void simulateDuplicateOrDiscovery() {
-    _simTestStep++;
-    if (_simTestStep.isOdd) {
-      // Simulate duplicate interception
-      final target = _tracks[_rng.nextInt(_tracks.length)];
-      final dup = BlockedDuplicate(
-        id: 'sim_dup_${DateTime.now().millisecondsSinceEpoch}',
-        title: '${target.title} (Copy)',
-        artist: target.artist,
-        reasonKey: _simTestStep % 4 == 1 ? 'hash_match' : 'meta_match',
-        matchedTitle: target.title,
-        fingerprint: target.fingerprint,
-        detectedAt: DateTime.now(),
-      );
-      _blockedDuplicates = [dup, ..._blockedDuplicates];
-      _showToast('${s.t('dupe_blocked_toast')} ${target.displayTitle(isFa)}');
-    } else {
-      // Simulate newly discovered track auto-added and categorized
-      final newTrack = Track(
-        id: 'auto_${DateTime.now().millisecondsSinceEpoch}',
-        title: 'Moonlight Prism #$_simTestStep',
-        titleFa: 'منشور مهتاب $_simTestStep',
-        artist: 'Kian Mehr',
-        artistFa: 'کیان مهر',
-        album: 'Night Glass',
-        albumFa: 'شیشه‌ی شب',
-        genre: 'Ambient',
-        genreFa: 'امبینت و آرامش‌بخش',
-        durationMs: 189000,
-        coverAsset: 'assets/covers/cover_prism.jpg',
-        audioAsset: 'assets/audio/ambient_monolith.wav',
-        primaryColor: const Color(0xFF7B3FE4),
-        secondaryColor: const Color(0xFF1A3A6A),
-        qualityBadge: 'FLAC · 24-bit',
-        fingerprint: 'NEW${DateTime.now().millisecondsSinceEpoch.toString().substring(4)}',
-        addedAt: DateTime.now(),
-        isNew: true,
-        matchScore: 97,
-      );
-      _tracks = [newTrack, ..._tracks];
-      _currentIndex = (_currentIndex + 1).clamp(0, _tracks.length - 1);
-      _newAddedCount += 1;
-      _extractedCoversCount += 1;
-      _showToast('${s.t('new_added_toast')} ${newTrack.displayTitle(isFa)}');
-    }
     notifyListeners();
     unawaited(_persistState());
   }
@@ -1095,8 +1014,11 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _eventSub?.cancel();
     _simTimer?.cancel();
+    _persistTimer?.cancel();
+    _startupScanTimer?.cancel();
     _toastTimer?.cancel();
     _sleepTimer?.cancel();
     super.dispose();

@@ -412,7 +412,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     final nextTrack = tracks[(c.currentIndex + 1) % tracks.length];
     final nextQueueItem = c.upNextQueue.isNotEmpty ? c.upNextQueue.first : nextTrack;
 
-    if (c.isPlaying) {
+    if (c.isPlaying && SonaGlassConfig.isForeground) {
       if (!_spinCtrl.isAnimating) _spinCtrl.repeat();
     } else {
       if (_spinCtrl.isAnimating) _spinCtrl.stop();
@@ -902,32 +902,35 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                               child: Stack(
                                 alignment: Alignment.center,
                                 children: [
-                                  ClipOval(
-                                    child: BackdropFilter(
-                                      filter: ImageFilter.blur(
-                                        sigmaX: c.glassBlurSigma,
-                                        sigmaY: c.glassBlurSigma,
-                                      ),
-                                      child: Container(
+                                  // Zero-lag Liquid & Soft Opal Glass Orbital Ring (no nested BackdropFilter!)
+                                  Builder(
+                                    builder: (_) {
+                                      final style = SonaGlassConfig.materialStyle;
+                                      final isLiquid = style == GlassMaterialStyle.liquid;
+                                      final isSoft = style == GlassMaterialStyle.soft;
+                                      return Container(
                                         width: orbSize,
                                         height: orbSize,
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
                                           gradient: RadialGradient(
                                             colors: [
-                                              Colors.black.withValues(alpha: 0.48),
-                                              Colors.white.withValues(alpha: 0.10),
-                                              Colors.white.withValues(alpha: 0.16),
+                                              Colors.black.withValues(alpha: isSoft ? 0.34 : 0.44),
+                                              Color.lerp(track.primaryColor, Colors.white, isSoft ? 0.45 : 0.16)!
+                                                  .withValues(alpha: isSoft ? 0.22 : (isLiquid ? 0.16 : 0.18)),
+                                              Colors.white.withValues(alpha: isLiquid ? 0.28 : (isSoft ? 0.18 : 0.20)),
                                             ],
-                                            stops: const [0.58, 0.85, 1.0],
+                                            stops: const [0.54, 0.84, 1.0],
                                           ),
                                           border: Border.all(
-                                            color: Colors.white.withValues(alpha: 0.32),
-                                            width: 1.2,
+                                            color: isLiquid
+                                                ? const Color(0xFFC2F0FF).withValues(alpha: 0.56)
+                                                : Colors.white.withValues(alpha: isSoft ? 0.24 : 0.36),
+                                            width: isLiquid ? 1.35 : (isSoft ? 0.8 : 1.1),
                                           ),
                                         ),
-                                      ),
-                                    ),
+                                      );
+                                    },
                                   ),
                                   // Progress arc painter
                                   CustomPaint(

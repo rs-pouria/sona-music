@@ -6,10 +6,23 @@ import 'package:material_ui/material_ui.dart';
 import '../models/music_models.dart';
 import 'file_image_helper.dart';
 
-/// Global performance & elasticity knobs for Sona v3.0.0 Liquid Glass engine.
+/// Global performance, material & elasticity knobs for Sona v3.1.0 Liquid & Soft Glass engine.
 class SonaGlassConfig {
   static double jellyIntensity = 0.80;
   static bool shaderEnabled = true;
+  static bool isForeground = true;
+  static GlassMaterialStyle materialStyle = GlassMaterialStyle.hybrid;
+
+  static double get modeValue {
+    switch (materialStyle) {
+      case GlassMaterialStyle.soft:
+        return 0.0;
+      case GlassMaterialStyle.hybrid:
+        return 0.5;
+      case GlassMaterialStyle.liquid:
+        return 1.0;
+    }
+  }
 }
 
 /// GPU-cached GLSL shader loader with automatic graceful fallback (120 FPS safe).
@@ -45,12 +58,12 @@ class _LiquidShaderHostState extends State<_LiquidShaderHost>
       vsync: this,
       duration: const Duration(seconds: 24),
     );
-    if (widget.animate) _timeCtrl.repeat();
+    if (widget.animate && SonaGlassConfig.isForeground) _timeCtrl.repeat();
     _ensureShader();
   }
 
   Future<void> _ensureShader() async {
-    if (kIsWeb) return; // Fast smooth CSS/Canvas fallback on web; native GLSL on Android/Impeller
+    if (kIsWeb) return;
     if (_cachedProgram != null) {
       if (mounted) {
         setState(() => _shader = _cachedProgram!.fragmentShader());
@@ -65,17 +78,16 @@ class _LiquidShaderHostState extends State<_LiquidShaderHost>
       if (mounted) {
         setState(() => _shader = prog.fragmentShader());
       }
-    } catch (_) {
-      // Safe fallback to layered gradient glass on older GPUs
-    }
+    } catch (_) {}
   }
 
   @override
   void didUpdateWidget(covariant _LiquidShaderHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.animate && !_timeCtrl.isAnimating) {
+    final shouldRun = widget.animate && SonaGlassConfig.isForeground;
+    if (shouldRun && !_timeCtrl.isAnimating) {
       _timeCtrl.repeat();
-    } else if (!widget.animate && _timeCtrl.isAnimating) {
+    } else if (!shouldRun && _timeCtrl.isAnimating) {
       _timeCtrl.stop();
     }
   }
@@ -103,6 +115,7 @@ class _LiquidShaderHostState extends State<_LiquidShaderHost>
             primary: widget.primary,
             secondary: widget.secondary,
             strength: widget.strength,
+            mode: SonaGlassConfig.modeValue,
           ),
         ),
       ),
@@ -116,6 +129,7 @@ class _LiquidShaderPainter extends CustomPainter {
   final Color primary;
   final Color secondary;
   final double strength;
+  final double mode;
 
   _LiquidShaderPainter({
     required this.shader,
@@ -123,6 +137,7 @@ class _LiquidShaderPainter extends CustomPainter {
     required this.primary,
     required this.secondary,
     required this.strength,
+    required this.mode,
   });
 
   @override
@@ -137,6 +152,7 @@ class _LiquidShaderPainter extends CustomPainter {
     shader.setFloat(7, secondary.g);
     shader.setFloat(8, secondary.b);
     shader.setFloat(9, strength);
+    shader.setFloat(10, mode);
     canvas.drawRect(
       Offset.zero & size,
       Paint()
@@ -150,7 +166,8 @@ class _LiquidShaderPainter extends CustomPainter {
       old.time != time ||
       old.primary != primary ||
       old.secondary != secondary ||
-      old.strength != strength;
+      old.strength != strength ||
+      old.mode != mode;
 }
 
 /// Real-wallpaper atmospheric stage with single cached subtle blur & GLSL caustic shimmer.
@@ -319,7 +336,144 @@ class _IosPressScaleState extends State<IosPressScale>
   }
 }
 
-/// Commercial 120FPS Liquid Glass Surface.
+/// Custom optical rim painter delivering true Liquid Glass chromatic prism & meniscus catchlights
+/// and pillowy Soft Opal pearl diffusion at zero BackdropFilter cost.
+class OpticalGlassRimPainter extends CustomPainter {
+  final double borderRadius;
+  final Color tint;
+  final double borderOpacity;
+  final GlassMaterialStyle style;
+
+  const OpticalGlassRimPainter({
+    required this.borderRadius,
+    required this.tint,
+    required this.borderOpacity,
+    required this.style,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(
+      rect.deflate(0.55),
+      Radius.circular(max(0, borderRadius - 0.55)),
+    );
+
+    if (style == GlassMaterialStyle.liquid) {
+      // Multi-stop chromatic prism rim (white zenith -> icy cyan -> quiet sides -> soft magenta bounce)
+      final rimPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.15
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: (borderOpacity * 2.15).clamp(0.28, 0.62)),
+            const Color(0xFF9BE8FF).withValues(alpha: (borderOpacity * 1.15).clamp(0.14, 0.36)),
+            Colors.white.withValues(alpha: (borderOpacity * 0.24).clamp(0.04, 0.12)),
+            const Color(0xFFD6A8FF).withValues(alpha: (borderOpacity * 0.78).clamp(0.09, 0.24)),
+            Colors.white.withValues(alpha: (borderOpacity * 1.25).clamp(0.14, 0.34)),
+          ],
+          stops: const [0.0, 0.26, 0.52, 0.80, 1.0],
+        ).createShader(rect);
+      canvas.drawRRect(rrect, rimPaint);
+
+      // Crisp curved top optical meniscus arc
+      if (size.width > 42 && size.height > 26) {
+        final insetX = min(size.width * 0.18, borderRadius * 0.9);
+        final arcPath = Path()
+          ..moveTo(insetX, 1.4)
+          ..quadraticBezierTo(size.width * 0.5, 0.2, size.width - insetX, 1.4);
+        canvas.drawPath(
+          arcPath,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.1
+            ..strokeCap = StrokeCap.round
+            ..shader = LinearGradient(
+              colors: [
+                Colors.transparent,
+                Colors.white.withValues(alpha: 0.72),
+                const Color(0xFFC2F2FF).withValues(alpha: 0.55),
+                Colors.transparent,
+              ],
+              stops: const [0.0, 0.34, 0.66, 1.0],
+            ).createShader(Rect.fromLTWH(insetX, 0, size.width - insetX * 2, 4)),
+        );
+      }
+    } else if (style == GlassMaterialStyle.soft) {
+      // Feathered pearl-mist hairline (zero harsh edges, soft luminous opal bloom)
+      final softGlow = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..color = tint.withValues(alpha: (borderOpacity * 0.24).clamp(0.03, 0.10))
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2);
+      canvas.drawRRect(rrect, softGlow);
+
+      final pearlRim = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.75
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            const Color(0xFFF6F8FF).withValues(alpha: (borderOpacity * 1.18).clamp(0.14, 0.32)),
+            Colors.white.withValues(alpha: (borderOpacity * 0.42).clamp(0.05, 0.14)),
+            const Color(0xFFE7EEFF).withValues(alpha: (borderOpacity * 0.58).clamp(0.07, 0.18)),
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(rect);
+      canvas.drawRRect(rrect, pearlRim);
+    } else {
+      // Hybrid: velvety Soft Opal cushion rim + refined Liquid zenith specular glint
+      final rimPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.95
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: (borderOpacity * 1.65).clamp(0.20, 0.48)),
+            tint.withValues(alpha: (borderOpacity * 0.68).clamp(0.08, 0.22)),
+            Colors.white.withValues(alpha: (borderOpacity * 0.28).clamp(0.04, 0.12)),
+            Colors.white.withValues(alpha: (borderOpacity * 0.88).clamp(0.10, 0.26)),
+          ],
+          stops: const [0.0, 0.35, 0.70, 1.0],
+        ).createShader(rect);
+      canvas.drawRRect(rrect, rimPaint);
+
+      if (size.width > 52 && size.height > 30) {
+        final insetX = min(size.width * 0.22, borderRadius);
+        final arcPath = Path()
+          ..moveTo(insetX, 1.2)
+          ..quadraticBezierTo(size.width * 0.5, 0.5, size.width - insetX, 1.2);
+        canvas.drawPath(
+          arcPath,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.85
+            ..strokeCap = StrokeCap.round
+            ..shader = LinearGradient(
+              colors: [
+                Colors.transparent,
+                Colors.white.withValues(alpha: 0.46),
+                Colors.transparent,
+              ],
+            ).createShader(Rect.fromLTWH(insetX, 0, size.width - insetX * 2, 3)),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant OpticalGlassRimPainter old) =>
+      old.borderRadius != borderRadius ||
+      old.tint != tint ||
+      old.borderOpacity != borderOpacity ||
+      old.style != style;
+}
+
+/// Commercial 120FPS Liquid Glass & Soft Opal Glass Surface.
 /// Set [liveBlur] true ONLY for persistent floating chrome or modal sheets (never inside ListView items!).
 class GlassCard extends StatelessWidget {
   final Widget child;
@@ -336,7 +490,7 @@ class GlassCard extends StatelessWidget {
     super.key,
     required this.child,
     this.borderRadius = 24,
-    this.blurSigma = 18,
+    this.blurSigma = 12,
     this.padding,
     this.tintColor,
     this.fillOpacity = 0.14,
@@ -348,11 +502,33 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = tintColor ?? Colors.white;
+    final style = SonaGlassConfig.materialStyle;
+    final isLiquid = style == GlassMaterialStyle.liquid;
+    final isSoft = style == GlassMaterialStyle.soft;
+
+    final topAlpha = isSoft
+        ? (fillOpacity * 1.18).clamp(0.10, 0.34)
+        : isLiquid
+            ? (fillOpacity * 0.78).clamp(0.05, 0.24)
+            : (fillOpacity * 0.94).clamp(0.07, 0.28);
+
+    final midAlpha = isSoft
+        ? (liveBlur ? 0.56 : 0.48)
+        : isLiquid
+            ? (liveBlur ? 0.38 : 0.32)
+            : (liveBlur ? 0.48 : 0.42);
+
+    final bottomAlpha = isSoft
+        ? (liveBlur ? 0.66 : 0.58)
+        : isLiquid
+            ? (liveBlur ? 0.52 : 0.46)
+            : (liveBlur ? 0.60 : 0.54);
+
     final bodyCore = ClipRRect(
-      borderRadius: BorderRadius.circular(max(0, borderRadius - 1)),
+      borderRadius: BorderRadius.circular(borderRadius),
       child: Stack(
         children: [
-          // Uniform luminous translucent frosted fill (zero dark dead patches!)
+          // Calibrated translucent gradient core tailored to Liquid / Hybrid / Soft Opal
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -360,21 +536,23 @@ class GlassCard extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    tint.withValues(alpha: (fillOpacity * 0.92).clamp(0.06, 0.28)),
-                    const Color(0xFF141826).withValues(alpha: liveBlur ? 0.50 : 0.44),
-                    const Color(0xFF0A0D18).withValues(alpha: liveBlur ? 0.62 : 0.56),
+                    Color.lerp(tint, const Color(0xFFF3F6FF), isSoft ? 0.42 : 0.12)!
+                        .withValues(alpha: topAlpha),
+                    Color.lerp(const Color(0xFF141827), tint, isSoft ? 0.14 : 0.06)!
+                        .withValues(alpha: midAlpha),
+                    const Color(0xFF090C16).withValues(alpha: bottomAlpha),
                   ],
-                  stops: const [0.0, 0.42, 1.0],
+                  stops: isSoft ? const [0.0, 0.48, 1.0] : const [0.0, 0.38, 1.0],
                 ),
               ),
             ),
           ),
-          // Crisp curved top optical catchlight (iOS 26 liquid lens highlight!)
+          // Top optical catchlight / pillowy opal sheen
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: 28,
+            height: isSoft ? 36 : (isLiquid ? 24 : 30),
             child: IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -382,8 +560,8 @@ class GlassCard extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Colors.white.withValues(alpha: 0.18),
-                      Colors.white.withValues(alpha: 0.03),
+                      Colors.white.withValues(alpha: isLiquid ? 0.24 : (isSoft ? 0.16 : 0.19)),
+                      Colors.white.withValues(alpha: isSoft ? 0.06 : 0.025),
                       Colors.transparent,
                     ],
                     stops: const [0.0, 0.46, 1.0],
@@ -392,40 +570,68 @@ class GlassCard extends StatelessWidget {
               ),
             ),
           ),
+          // Subtle inner bottom bounce sheen in Liquid mode
+          if (isLiquid)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 16,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [
+                        const Color(0xFF9DE6FF).withValues(alpha: 0.09),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           Padding(
             padding: padding ?? EdgeInsets.zero,
             child: child,
+          ),
+          // Crisp sub-pixel optical glass rim (Liquid prism / Soft Opal mist / Hybrid)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: OpticalGlassRimPainter(
+                  borderRadius: borderRadius,
+                  tint: tint,
+                  borderOpacity: borderOpacity,
+                  style: style,
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
 
-    final framed = Container(
+    final framed = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(borderRadius),
-        // Dual-edge optical refraction rim
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: (borderOpacity * 1.75).clamp(0.18, 0.48)),
-            tint.withValues(alpha: (borderOpacity * 0.72).clamp(0.08, 0.22)),
-            Colors.white.withValues(alpha: (borderOpacity * 0.36).clamp(0.05, 0.14)),
-            Colors.white.withValues(alpha: (borderOpacity * 0.90).clamp(0.10, 0.26)),
-          ],
-          stops: const [0.0, 0.35, 0.72, 1.0],
-        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.22),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: isSoft
+                ? tint.withValues(alpha: 0.12)
+                : Colors.black.withValues(alpha: isLiquid ? 0.28 : 0.22),
+            blurRadius: isSoft ? 22 : (isLiquid ? 14 : 18),
+            spreadRadius: isSoft ? 1 : 0,
+            offset: Offset(0, isSoft ? 8 : 6),
           ),
         ],
       ),
-      padding: const EdgeInsets.all(0.95),
       child: bodyCore,
     );
+
+    // Cap liveBackdrop sigma tightly (6..14) so Mali/Adreno GPUs stay locked at 60/120 FPS
+    final effectiveSigma = (isSoft ? blurSigma + 2.0 : blurSigma).clamp(6.0, 14.0);
 
     final rendered = liveBlur
         ? RepaintBoundary(
@@ -433,8 +639,8 @@ class GlassCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(borderRadius),
               child: BackdropFilter(
                 filter: ui.ImageFilter.blur(
-                  sigmaX: blurSigma.clamp(8, 22),
-                  sigmaY: blurSigma.clamp(8, 22),
+                  sigmaX: effectiveSigma,
+                  sigmaY: effectiveSigma,
                 ),
                 child: framed,
               ),
@@ -556,15 +762,16 @@ class _AnimatedEqualizerBarsState extends State<AnimatedEqualizerBars>
   void initState() {
     super.initState();
     _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
-    if (widget.playing) _ctrl.repeat();
+    if (widget.playing && SonaGlassConfig.isForeground) _ctrl.repeat();
   }
 
   @override
   void didUpdateWidget(covariant AnimatedEqualizerBars oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.playing && !_ctrl.isAnimating) {
+    final shouldRun = widget.playing && SonaGlassConfig.isForeground;
+    if (shouldRun && !_ctrl.isAnimating) {
       _ctrl.repeat();
-    } else if (!widget.playing && _ctrl.isAnimating) {
+    } else if (!shouldRun && _ctrl.isAnimating) {
       _ctrl.stop();
     }
   }
@@ -865,30 +1072,39 @@ class FloatingGlassDock extends StatelessWidget {
                   child: FractionallySizedBox(
                     widthFactor: 0.20,
                     child: Center(
-                      child: Container(
-                        width: 56,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(25),
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.white.withValues(alpha: 0.28),
-                              accent.withValues(alpha: 0.24),
-                            ],
-                          ),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.38),
-                            width: 0.9,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: accent.withValues(alpha: 0.42),
-                              blurRadius: 14,
+                      child: Builder(
+                        builder: (_) {
+                          final style = SonaGlassConfig.materialStyle;
+                          final isLiquid = style == GlassMaterialStyle.liquid;
+                          final isSoft = style == GlassMaterialStyle.soft;
+                          return Container(
+                            width: 56,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(25),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.white.withValues(alpha: isLiquid ? 0.34 : (isSoft ? 0.24 : 0.28)),
+                                  accent.withValues(alpha: isSoft ? 0.18 : 0.26),
+                                ],
+                              ),
+                              border: Border.all(
+                                color: isLiquid
+                                    ? const Color(0xFFBCEFFF).withValues(alpha: 0.56)
+                                    : Colors.white.withValues(alpha: isSoft ? 0.24 : 0.38),
+                                width: isSoft ? 0.7 : 1.0,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: accent.withValues(alpha: isSoft ? 0.32 : 0.46),
+                                  blurRadius: isSoft ? 18 : 14,
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                     ),
                   ),

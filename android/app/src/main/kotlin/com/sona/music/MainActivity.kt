@@ -153,7 +153,6 @@ class MainActivity : FlutterActivity() {
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         initMediaSession()
         SonaPlaybackService.ensureChannel(this)
-        createNotificationChannel()
         registerMediaObserver()
     }
 
@@ -437,13 +436,17 @@ class MainActivity : FlutterActivity() {
 
                         ioExecutor.execute {
                             val bmp = if (coverChanged || lastCoverBitmap == null) {
-                                loadCoverBitmap(lastCoverPath, lastCoverAsset)?.also {
-                                    lastCoverBitmap = it
+                                loadCoverBitmap(lastCoverPath, lastCoverAsset)?.let { raw ->
+                                    SonaPlaybackService.buildStyledArtwork(raw, lastAccentColor).also {
+                                        lastCoverBitmap = it
+                                    }
                                 }
                             } else {
                                 lastCoverBitmap
                             }
+                            if (!isAlive) return@execute
                             mainHandler.post {
+                                if (!isAlive) return@post
                                 if (metaChanged) {
                                     updateMediaSessionMetadata(
                                         lastTitle,
@@ -1717,7 +1720,36 @@ class MainActivity : FlutterActivity() {
         mediaChangeDebouncer?.let { mainHandler.removeCallbacks(it) }
         mediaChangeDebouncer = null
         mainHandler.removeCallbacksAndMessages(null)
-        releasePlayer()
+
+        // Detach MediaPlayer immediately and release off the UI thread so exit transition stays 60/120 FPS
+        val mpToRelease = mediaPlayer
+        mediaPlayer = null
+        currentSourceKey = null
+        val focusToAbandon = focusRequest
+        focusRequest = null
+        val am = audioManager
+        if (mpToRelease != null || focusToAbandon != null) {
+            Thread {
+                try {
+                    mpToRelease?.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    mpToRelease?.release()
+                } catch (_: Throwable) {
+                }
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusToAbandon != null) {
+                        am?.abandonAudioFocusRequest(focusToAbandon)
+                    }
+                } catch (_: Throwable) {
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+        }
+
         SonaPlaybackService.stopService(this)
         try {
             mediaSession?.isActive = false

@@ -28,90 +28,38 @@ class HomeScreen extends StatelessWidget {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 185),
       children: [
-        // Header with minimalist Sona icon badge, greeting, and instant FA/EN pill
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.white.withValues(alpha: 0.65),
-                    c.currentTrack.primaryColor.withValues(alpha: 0.6),
-                  ],
+        // Minimal editorial greeting header (no top icon, no language switcher — language lives in Settings)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _greeting(s),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 29,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: c.currentTrack.primaryColor.withValues(alpha: 0.35),
-                    blurRadius: 14,
-                  ),
-                ],
               ),
-              child: ClipOval(
-                child: Image.asset('assets/icon_512.png', fit: BoxFit.cover),
+              const SizedBox(height: 2),
+              Text(
+                s.t('greeting_sub'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.62),
+                  fontSize: 13,
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _greeting(s),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 23,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                  Text(
-                    s.t('greeting_sub'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.60),
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            // Instant Language Toggle Pill
-            GlassCard(
-              borderRadius: 18,
-              blurSigma: 18,
-              fillOpacity: 0.14,
-              borderOpacity: 0.24,
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-              onTap: c.toggleLanguage,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.language_rounded, size: 15, color: Color(0xFF91E3FF)),
-                  const SizedBox(width: 5),
-                  Text(
-                    isFa ? 'EN' : 'فا',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
 
         const SizedBox(height: 18),
 
-        // Dual Audio + Notification Setup Banner on Android (HyperOS 3+ ready!)
+        // Dual Audio + Notification Setup Banner on Android
         if (c.isAndroidDevice && (!c.hasAudioPermission || !c.hasNotificationPermission)) ...[
           GlassCard(
             borderRadius: 24,

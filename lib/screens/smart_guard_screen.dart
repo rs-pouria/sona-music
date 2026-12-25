@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../data/demo_library.dart';
@@ -7,113 +6,11 @@ import '../models/music_models.dart';
 import '../state/app_controller.dart';
 import '../theme/glass_widgets.dart';
 
-/// Flagship iOS Liquid Glass Settings screen — clean, tactile, zero clutter!
+/// Flagship iOS Liquid & Soft Glass Settings screen — pure, clean, zero clutter.
 class SmartGuardScreen extends StatelessWidget {
   final AppController controller;
 
   const SmartGuardScreen({super.key, required this.controller});
-
-  void _openScanDetailsSheet(BuildContext context) {
-    final c = controller;
-    final s = c.s;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Directionality(
-        textDirection: c.isFa ? TextDirection.rtl : TextDirection.ltr,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(30),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-              child: Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0E0B1A).withValues(alpha: 0.88),
-                  borderRadius: BorderRadius.circular(30),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      s.t('scan_info_title'),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _DetailRow(label: 'Android API', value: '${c.androidSdk > 0 ? c.androidSdk : "Web"}'),
-                    _DetailRow(label: 'Audio Permission', value: c.hasAudioPermission ? 'Granted' : 'Denied'),
-                    _DetailRow(label: 'MediaStore', value: '${c.mediaStoreCount}'),
-                    _DetailRow(label: 'MediaStore.Files', value: '${c.filesQueryCount}'),
-                    _DetailRow(label: 'Direct Folders', value: '${c.directScanCount}'),
-                    _DetailRow(label: 'Storage Volumes', value: '${c.volumeCount}'),
-                    if (c.lastScanError != null && c.lastScanError!.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        c.lastScanError!,
-                        style: const TextStyle(color: Color(0xFFFF88B2), fontSize: 12),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    Text(
-                      s.t('auto_clean_note'),
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.56),
-                        fontSize: 11.5,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: const Color(0xFF0A0A12),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                          elevation: 0,
-                        ),
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          c.openAppSettings();
-                        },
-                        child: Text(
-                          s.t('open_settings'),
-                          style: const TextStyle(
-                            color: Color(0xFF0A0A12),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +20,19 @@ class SmartGuardScreen extends StatelessWidget {
     final useFaDigits = c.usePersianDigits;
     final trackCountText =
         '${AppStrings.formatDigits('${c.tracks.length}', useFaDigits)} ${s.t('library_subtitle_suffix')}';
+
+    // Tuned velvety ambient notification preview gradient matching native SonaPlaybackService
+    final hsv = HSVColor.fromColor(c.currentTrack.primaryColor);
+    final notifBgStart = hsv
+        .withSaturation(hsv.saturation.clamp(0.38, 0.62))
+        .withValue(hsv.value.clamp(0.24, 0.36))
+        .toColor();
+    final notifBgEnd = Color.fromARGB(
+      255,
+      (notifBgStart.r * 255 * 0.42).round(),
+      (notifBgStart.g * 255 * 0.42).round(),
+      (notifBgStart.b * 255 * 0.52).round(),
+    );
 
     return ListView(
       physics: const BouncingScrollPhysics(),
@@ -140,16 +50,15 @@ class SmartGuardScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
-        // Apple-style Hero Profile / Library Summary Glass Card
+        // Minimal Sona identity & library summary glass card
         IosPressScale(
           pressedScale: 0.98,
           onTap: () {
-            HapticFeedback.mediumImpact();
+            HapticFeedback.lightImpact();
             c.runDeviceScan();
           },
           child: GlassCard(
             borderRadius: 28,
-            blurSigma: c.glassBlurSigma,
             tintColor: c.currentTrack.primaryColor,
             fillOpacity: 0.16,
             borderOpacity: 0.24,
@@ -157,21 +66,21 @@ class SmartGuardScreen extends StatelessWidget {
             child: Row(
               children: [
                 Container(
-                  width: 58,
-                  height: 58,
-                  padding: const EdgeInsets.all(2.5),
+                  width: 54,
+                  height: 54,
+                  padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(
                       colors: [
-                        Colors.white.withValues(alpha: 0.85),
+                        Colors.white.withValues(alpha: 0.80),
                         c.currentTrack.primaryColor,
                       ],
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: c.currentTrack.primaryColor.withValues(alpha: 0.5),
-                        blurRadius: 18,
+                        color: c.currentTrack.primaryColor.withValues(alpha: 0.42),
+                        blurRadius: 16,
                       ),
                     ],
                   ),
@@ -199,38 +108,17 @@ class SmartGuardScreen extends StatelessWidget {
                       Text(
                         trackCountText,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.65),
+                          color: Colors.white.withValues(alpha: 0.66),
                           fontSize: 12.5,
                         ),
                       ),
                     ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    color: Colors.white,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        c.isScanning ? Icons.sync_rounded : Icons.refresh_rounded,
-                        color: const Color(0xFF0A0A12),
-                        size: 16,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        s.t(c.isScanning ? 'scanning' : 'stat_auto_added'),
-                        style: const TextStyle(
-                          color: Color(0xFF0A0A12),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
+                Icon(
+                  c.isScanning ? Icons.sync_rounded : Icons.refresh_rounded,
+                  color: Colors.white.withValues(alpha: 0.78),
+                  size: 22,
                 ),
               ],
             ),
@@ -239,7 +127,7 @@ class SmartGuardScreen extends StatelessWidget {
 
         const SizedBox(height: 24),
 
-        // SECTION 0: Curated Wallpaper Theme Gallery (user's 6 selected backgrounds!)
+        // Curated Wallpaper Theme Gallery
         _SectionLabel(label: s.t('wallpaper_section')),
         SizedBox(
           height: 118,
@@ -334,17 +222,79 @@ class SmartGuardScreen extends StatelessWidget {
 
         const SizedBox(height: 22),
 
-        // SECTION 1: Appearance & Language (iOS Inset Grouped Glass!)
+        // SECTION 1: Appearance, Glass Material & Language
         _SectionLabel(label: s.t('settings_sec_appearance')),
         GlassCard(
           borderRadius: 26,
-          blurSigma: c.glassBlurSigma,
           fillOpacity: 0.12,
           borderOpacity: 0.22,
           padding: const EdgeInsets.all(16),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // iOS Sliding Segmented Control for FA / EN
+              // 3-Way Liquid / Hybrid / Soft Opal Glass Material Picker
+              Text(
+                s.t('glass_style_label'),
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.74),
+                  fontSize: 12.2,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(3.5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  color: Colors.black.withValues(alpha: 0.36),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _IosSegmentPill(
+                        label: s.t('glass_liquid'),
+                        active: c.glassStyle == GlassMaterialStyle.liquid,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          c.setGlassStyle(GlassMaterialStyle.liquid);
+                        },
+                      ),
+                    ),
+                    Expanded(
+                      child: _IosSegmentPill(
+                        label: s.t('glass_hybrid'),
+                        active: c.glassStyle == GlassMaterialStyle.hybrid,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          c.setGlassStyle(GlassMaterialStyle.hybrid);
+                        },
+                      ),
+                    ),
+                    Expanded(
+                      child: _IosSegmentPill(
+                        label: s.t('glass_soft'),
+                        active: c.glassStyle == GlassMaterialStyle.soft,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          c.setGlassStyle(GlassMaterialStyle.soft);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              // iOS Sliding Segmented Control for FA / EN (lives ONLY in Settings!)
+              Text(
+                s.t('language'),
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.74),
+                  fontSize: 12.2,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(3.5),
                 decoration: BoxDecoration(
@@ -400,9 +350,9 @@ class SmartGuardScreen extends StatelessWidget {
                 icon: Icons.blur_on_rounded,
                 iconBg: const Color(0xFF32ADE6),
                 label: s.t('glass_blur'),
-                value: c.glassBlurSigma.clamp(8.0, 22.0),
-                min: 8,
-                max: 22,
+                value: c.glassBlurSigma.clamp(6.0, 18.0),
+                min: 6,
+                max: 18,
                 onChanged: c.setGlassBlurSigma,
               ),
               _Hairline(),
@@ -431,11 +381,10 @@ class SmartGuardScreen extends StatelessWidget {
 
         const SizedBox(height: 24),
 
-        // SECTION 2: Audio & Playback (Notification, Widget & Studio Equalizer!)
+        // SECTION 2: Audio & Playback (Rich Velvety Notification Preview & Equalizer)
         _SectionLabel(label: s.t('settings_sec_audio')),
         GlassCard(
           borderRadius: 26,
-          blurSigma: c.glassBlurSigma,
           tintColor: c.currentTrack.primaryColor,
           fillOpacity: 0.11,
           borderOpacity: 0.18,
@@ -443,29 +392,42 @@ class SmartGuardScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Sleek Live Preview of Sona Media Shade / Home Widget
+              // Rich velvety ambient media notification preview matching native Android card
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(22),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      c.currentTrack.primaryColor.withValues(alpha: 0.50),
-                      const Color(0xFF0A0816).withValues(alpha: 0.90),
-                    ],
+                    colors: [notifBgStart, notifBgEnd],
                   ),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.22),
                     width: 0.9,
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: notifBgStart.withValues(alpha: 0.45),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
                 ),
                 child: Column(
                   children: [
                     Row(
                       children: [
-                        TrackCover(track: c.currentTrack, size: 46, borderRadius: 13),
+                        Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.26),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: TrackCover(track: c.currentTrack, size: 46, borderRadius: 12),
+                        ),
                         const SizedBox(width: 11),
                         Expanded(
                           child: Column(
@@ -486,7 +448,7 @@ class SmartGuardScreen extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.72),
+                                  color: Colors.white.withValues(alpha: 0.78),
                                   fontSize: 11.5,
                                 ),
                               ),
@@ -527,14 +489,13 @@ class SmartGuardScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    // Subtle animated wavy/linear progress bar echoing Android 16/17 & HyperOS!
                     ClipRRect(
                       borderRadius: BorderRadius.circular(3),
                       child: SizedBox(
                         height: 3.5,
                         child: Stack(
                           children: [
-                            Container(color: Colors.white.withValues(alpha: 0.18)),
+                            Container(color: Colors.white.withValues(alpha: 0.22)),
                             FractionallySizedBox(
                               widthFactor: c.progress.clamp(0.05, 1.0),
                               child: Container(color: Colors.white),
@@ -624,128 +585,14 @@ class SmartGuardScreen extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(height: 24),
-
-        // SECTION 3: Library & Storage (Clean iOS Rows — NO ugly duplicate bar!)
-        _SectionLabel(label: s.t('settings_sec_library')),
-        GlassCard(
-          borderRadius: 26,
-          blurSigma: c.glassBlurSigma,
-          fillOpacity: 0.085,
-          borderOpacity: 0.16,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Column(
-            children: [
-              _IosActionTile(
-                icon: c.isScanning ? Icons.sync_rounded : Icons.library_music_rounded,
-                iconBg: const Color(0xFF0A84FF),
-                label: s.t(c.isScanning ? 'scanning' : 'rescan_library'),
-                trailingText: AppStrings.formatDigits('${c.tracks.length}', useFaDigits),
-                isFa: isFa,
-                onTap: () {
-                  HapticFeedback.mediumImpact();
-                  c.runDeviceScan();
-                },
-              ),
-              _Hairline(),
-              _IosSwitchTile(
-                icon: Icons.bolt_rounded,
-                iconBg: const Color(0xFFFF9F0A),
-                label: s.t('auto_watch_setting'),
-                value: c.autoWatchEnabled,
-                onChanged: c.setAutoWatchEnabled,
-              ),
-              _Hairline(),
-              _IosSwitchTile(
-                icon: Icons.layers_clear_rounded,
-                iconBg: const Color(0xFF64D2FF),
-                label: s.t('strict_dupe_setting'),
-                value: c.strictDupeGuard,
-                onChanged: c.setStrictDupeGuard,
-              ),
-              _Hairline(),
-              _IosSwitchTile(
-                icon: Icons.album_rounded,
-                iconBg: const Color(0xFFFF6482),
-                label: s.t('show_demo_tracks'),
-                value: c.showDemoTracks,
-                onChanged: c.setShowDemoTracks,
-              ),
-              _Hairline(),
-              _IosActionTile(
-                icon: Icons.info_outline_rounded,
-                iconBg: const Color(0xFF8E8E93),
-                label: s.t('scan_info_title'),
-                trailingText: 'v3.0.0',
-                isFa: isFa,
-                onTap: () => _openScanDetailsSheet(context),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 24),
-
-        // SECTION 4: Xiaomi HyperOS 3+ & System Permissions
-        _SectionLabel(label: s.t('sec_hyperos')),
-        GlassCard(
-          borderRadius: 26,
-          blurSigma: c.glassBlurSigma,
-          fillOpacity: 0.095,
-          borderOpacity: 0.18,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Column(
-            children: [
-              _IosActionTile(
-                icon: Icons.notifications_active_rounded,
-                iconBg: c.hasNotificationPermission
-                    ? const Color(0xFF30D158)
-                    : const Color(0xFFFF453A),
-                label: s.t('notif_perm_label'),
-                trailingText: s.t(c.hasNotificationPermission ? 'notif_granted' : 'notif_denied'),
-                isFa: isFa,
-                onTap: c.requestNotificationPermission,
-              ),
-              _Hairline(),
-              _IosActionTile(
-                icon: Icons.folder_copy_rounded,
-                iconBg: c.hasAudioPermission
-                    ? const Color(0xFF30D158)
-                    : const Color(0xFFFF9F0A),
-                label: s.t('audio_perm_label'),
-                trailingText: s.t(c.hasAudioPermission ? 'notif_granted' : 'notif_denied'),
-                isFa: isFa,
-                onTap: () => c.requestAllPermissions(),
-              ),
-              _Hairline(),
-              _IosActionTile(
-                icon: Icons.tune_rounded,
-                iconBg: const Color(0xFF5E5CE6),
-                label: s.t('hyperos_notif_settings'),
-                isFa: isFa,
-                onTap: c.openNotificationSettings,
-              ),
-              _Hairline(),
-              _IosActionTile(
-                icon: Icons.battery_charging_full_rounded,
-                iconBg: const Color(0xFF64D2FF),
-                label: s.t('hyperos_battery'),
-                isFa: isFa,
-                onTap: c.openBatterySettings,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+        const SizedBox(height: 18),
+        Center(
           child: Text(
-            s.t('hyperos_tip'),
-            textAlign: TextAlign.center,
+            'Sona v3.1.0 · Liquid & Soft Glass',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.48),
-              fontSize: 11,
-              height: 1.45,
+              color: Colors.white.withValues(alpha: 0.40),
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
@@ -923,66 +770,6 @@ class _IosSwitchTile extends StatelessWidget {
   }
 }
 
-class _IosActionTile extends StatelessWidget {
-  final IconData icon;
-  final Color iconBg;
-  final String label;
-  final String? trailingText;
-  final bool isFa;
-  final VoidCallback onTap;
-
-  const _IosActionTile({
-    required this.icon,
-    required this.iconBg,
-    required this.label,
-    this.trailingText,
-    required this.isFa,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return IosPressScale(
-      pressedScale: 0.98,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            _ColoredIconBadge(icon: icon, color: iconBg),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            if (trailingText != null) ...[
-              Text(
-                trailingText!,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(width: 4),
-            ],
-            Icon(
-              isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
-              color: Colors.white.withValues(alpha: 0.36),
-              size: 20,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _IosSliderTile extends StatelessWidget {
   final IconData icon;
   final Color iconBg;
@@ -1039,27 +826,6 @@ class _IosSliderTile extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  final String label;
-  final String value;
-  const _DetailRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 13)),
-          const Spacer(),
-          Text(value,
-              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-        ],
-      ),
     );
   }
 }

@@ -141,6 +141,80 @@ class SonaPlaybackService : Service() {
             }
         }
 
+        fun tuneAmbientBackgroundColor(rawColor: Int): Int {
+            val hsv = FloatArray(3)
+            Color.colorToHSV(rawColor, hsv)
+            // Keep rich velvety mood with guaranteed high contrast for white text & media controls
+            hsv[1] = hsv[1].coerceIn(0.38f, 0.62f)
+            hsv[2] = hsv[2].coerceIn(0.22f, 0.36f)
+            return Color.HSVToColor(hsv)
+        }
+
+        fun buildStyledArtwork(src: Bitmap, accentColor: Int): Bitmap {
+            val size = 512
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(out)
+
+            // Soft deep ambient canvas behind cover art
+            val bgPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            val deepA = tuneAmbientBackgroundColor(accentColor)
+            val deepB = Color.rgb(
+                (Color.red(deepA) * 0.42f).toInt(),
+                (Color.green(deepA) * 0.42f).toInt(),
+                (Color.blue(deepA) * 0.50f).toInt()
+            )
+            bgPaint.shader = android.graphics.LinearGradient(
+                0f, 0f, size.toFloat(), size.toFloat(),
+                deepA, deepB,
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            val outerRect = android.graphics.RectF(0f, 0f, size.toFloat(), size.toFloat())
+            canvas.drawRoundRect(outerRect, 64f, 64f, bgPaint)
+
+            // Draw centered rounded album art with smooth aspect fill
+            val inset = 22f
+            val artRect = android.graphics.RectF(inset, inset, size - inset, size - inset)
+            val clipPath = android.graphics.Path().apply {
+                addRoundRect(artRect, 48f, 48f, android.graphics.Path.Direction.CW)
+            }
+            canvas.save()
+            canvas.clipPath(clipPath)
+            val scale = maxOf(artRect.width() / src.width, artRect.height() / src.height)
+            val drawW = src.width * scale
+            val drawH = src.height * scale
+            val left = artRect.centerX() - drawW / 2f
+            val top = artRect.centerY() - drawH / 2f
+            val srcPaint = android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG
+            )
+            canvas.drawBitmap(src, null, android.graphics.RectF(left, top, left + drawW, top + drawH), srcPaint)
+
+            // Subtle bottom atmospheric gradient vignette for cohesive shade blending
+            val vigPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            vigPaint.shader = android.graphics.LinearGradient(
+                0f, artRect.top, 0f, artRect.bottom,
+                intArrayOf(Color.argb(38, 255, 255, 255), Color.TRANSPARENT, Color.argb(85, 4, 6, 14)),
+                floatArrayOf(0f, 0.35f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(artRect, vigPaint)
+            canvas.restore()
+
+            // Crisp soft luminous rim around artwork
+            val rimPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = 3f
+                shader = android.graphics.LinearGradient(
+                    0f, 0f, 0f, size.toFloat(),
+                    Color.argb(120, 255, 255, 255),
+                    Color.argb(30, 255, 255, 255),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRoundRect(artRect, 48f, 48f, rimPaint)
+            return out
+        }
+
         fun buildMediaNotification(context: Context): Notification {
             ensureChannel(context)
 
@@ -185,6 +259,8 @@ class SonaPlaybackService : Service() {
                 }
             }
 
+            val tunedBg = tuneAmbientBackgroundColor(lastAccentColor)
+
             builder
                 .setSmallIcon(R.drawable.ic_sona_stat)
                 .setContentTitle(lastTitle)
@@ -194,7 +270,7 @@ class SonaPlaybackService : Service() {
                 .setOngoing(lastPlaying)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
-                .setColor(lastAccentColor)
+                .setColor(tunedBg)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setCategory(Notification.CATEGORY_TRANSPORT)
                 .setPriority(Notification.PRIORITY_LOW)

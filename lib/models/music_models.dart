@@ -4,6 +4,8 @@ enum AppTab { home, library, player, similar, smartGuard }
 
 enum TrackRepeatMode { off, all, one }
 
+enum GlassMaterialStyle { liquid, hybrid, soft }
+
 class WallpaperTheme {
   final String id;
   final String assetPath;
@@ -222,48 +224,6 @@ class Track {
       matchScore: matchScore,
       lyricsEn: lyricsEn,
       lyricsFa: lyricsFa,
-    );
-  }
-}
-
-class BlockedDuplicate {
-  final String id;
-  final String title;
-  final String artist;
-  final String reasonKey;
-  final String matchedTitle;
-  final String fingerprint;
-  final DateTime detectedAt;
-
-  const BlockedDuplicate({
-    required this.id,
-    required this.title,
-    required this.artist,
-    required this.reasonKey,
-    required this.matchedTitle,
-    required this.fingerprint,
-    required this.detectedAt,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'artist': artist,
-        'reasonKey': reasonKey,
-        'matchedTitle': matchedTitle,
-        'fingerprint': fingerprint,
-        'detectedAt': detectedAt.toIso8601String(),
-      };
-
-  factory BlockedDuplicate.fromJson(Map<String, dynamic> json) {
-    return BlockedDuplicate(
-      id: json['id']?.toString() ?? 'dup',
-      title: json['title']?.toString() ?? 'Unknown',
-      artist: json['artist']?.toString() ?? 'Unknown',
-      reasonKey: json['reasonKey']?.toString() ?? 'meta_match',
-      matchedTitle: json['matchedTitle']?.toString() ?? 'Unknown',
-      fingerprint: json['fingerprint']?.toString() ?? '0000',
-      detectedAt: DateTime.tryParse(json['detectedAt']?.toString() ?? '') ?? DateTime.now(),
     );
   }
 }

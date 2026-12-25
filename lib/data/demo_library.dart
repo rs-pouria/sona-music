@@ -320,39 +320,6 @@ class DemoLibrary {
     ];
   }
 
-  static List<BlockedDuplicate> initialBlockedDuplicates() {
-    final now = DateTime.now();
-    return [
-      BlockedDuplicate(
-        id: 'd1',
-        title: 'Skin (Final Copy)',
-        artist: 'Flume',
-        reasonKey: 'hash_match',
-        matchedTitle: 'Skin',
-        fingerprint: '8E42B91AC073',
-        detectedAt: now.subtract(const Duration(minutes: 18)),
-      ),
-      BlockedDuplicate(
-        id: 'd2',
-        title: 'Passage [320]',
-        artist: 'Roary',
-        reasonKey: 'meta_match',
-        matchedTitle: 'Passage',
-        fingerprint: '3A19F442DE80',
-        detectedAt: now.subtract(const Duration(hours: 2)),
-      ),
-      BlockedDuplicate(
-        id: 'd3',
-        title: 'The_First_Day_mp3',
-        artist: 'Lights & Motion',
-        reasonKey: 'meta_match',
-        matchedTitle: 'The First Day',
-        fingerprint: '77BD2044CC12',
-        detectedAt: now.subtract(const Duration(days: 1)),
-      ),
-    ];
-  }
-
   static const List<EqPreset> eqPresets = [
     EqPreset(
       id: 'studio_glass',

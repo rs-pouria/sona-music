@@ -4,6 +4,14 @@
 
 ---
 
+## [v3.1.0] — 2026-12-25
+### Liquid & Soft Opal Glass · Zero-Lag Entry/Exit · Pure Open-Source Player
+- **موتور شیشه‌ی سه‌حالته (`Liquid` / `Hybrid` / `Soft Opal`)**: بازطراحی `OpticalGlassRimPainter` و شیدر `shaders/liquid_glass.frag` با لبه‌ی منشوری کروماتیک و قوس منیسک نوری در حالت *لیکوئید*، درخشش مرواریدی مخملی در حالت *نرم مخملی* و ترکیب هر دو در حالت *ترکیبی*.
+- **رفع کامل لگ ورود و خروج روی گوشی**: حذف پیش‌بارگذاری هم‌زمان ۱۶ تصویر در فریم اول (فقط پس‌زمینه و کاور فعال در شروع)، توقف فوری شیدر/اکولایزر/چرخش وینیل هنگام خروج با `TickerMode` و `SonaGlassConfig.isForeground`، جایگزینی `ScaleTransition` سنگین با `FadeTransition` سبک ۱۹۰ms، حذف `BackdropFilter` تودرتو از حلقه‌ی مداری و صفحه مشابه، و آزادسازی غیراستاپ `MediaPlayer` در پس‌زمینه هنگام `onDestroy()`.
+- **رفع باگ انیمیشن صفحه‌ی «مشابه» (`OrbitalSimilarScreen`)**: اضافه‌کردن `ValueKey('orbit_disc_${track.id}')` برای لغزش واقعی دیسک‌ها روی منحنی مداری، `AnimatedSwitcher` روی اطلاعات جانبی، ژست سوایپ عمودی و حلقه‌ی شیشه‌ای سبک.
+- **پاکسازی کامل بخش‌های مصنوعی و حذف بخش‌های اضافی**: حذف `simulateDuplicateOrDiscovery`، حذف لاگ‌ها و شمارنده‌های ساختگی، حذف بخش‌های «شیائومی HyperOS 3+ و اعلان‌ها» و «کتابخانه و حافظه» از تنظیمات، حذف آیکون بالا و دکمه‌ی تغییر زبان از صفحه‌ی خانه (حفظ پیام خوشامدگویی زمانی و انتقال تغییر زبان به تنظیمات).
+- **ارتقای پس‌زمینه‌ی نوتیفیکیشن اندروید**: تنظیم رنگ HSV مخملی با کنتراست عالی برای متن سفید و ساخت کاور ۵۱۲px گرد با قاب شیشه‌ای نرم روی ترد پس‌زمینه (`ioExecutor`).
+
 ## [v3.0.0] — 2026-12-25
 ### Zero-Crash Rebuild · GLSL Liquid Shader · 6 Curated Wallpapers
 - **رفع کامل باگ‌های ورود و خروج و کرش پس‌زمینه**: استفاده از `WeakReference` برای `MainActivity`، افزودن گارد `isAlive`، تصحیح ترتیب `setOnPreparedListener` پیش از `prepareAsync()`، آزادسازی `AudioFocus`، توقف ایمن `SonaPlaybackService` در `onDestroy()` و تم تیره‌ی یکپارچه‌ی `#04050A` در `values/styles.xml` و `values-night/styles.xml`.

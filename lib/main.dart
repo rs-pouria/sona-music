@@ -34,6 +34,7 @@ class SonaApp extends StatefulWidget {
 class _SonaAppState extends State<SonaApp> with WidgetsBindingObserver {
   late final AppController _controller;
   bool _ownsController = false;
+  bool _isForeground = true;
 
   @override
   void initState() {
@@ -50,6 +51,7 @@ class _SonaAppState extends State<SonaApp> with WidgetsBindingObserver {
       bool? lyrics;
       int? libTab;
       String? wallId;
+      GlassMaterialStyle? glassStyle;
       if (kIsWeb) {
         final q = Uri.base.queryParameters;
         lang = q['lang'];
@@ -57,6 +59,17 @@ class _SonaAppState extends State<SonaApp> with WidgetsBindingObserver {
         lyrics = q['lyrics'] == '1';
         libTab = int.tryParse(q['lib'] ?? '');
         wallId = q['wall'];
+        switch (q['glass']) {
+          case 'liquid':
+            glassStyle = GlassMaterialStyle.liquid;
+            break;
+          case 'soft':
+            glassStyle = GlassMaterialStyle.soft;
+            break;
+          case 'hybrid':
+            glassStyle = GlassMaterialStyle.hybrid;
+            break;
+        }
         switch (q['tab']) {
           case 'home':
             tab = AppTab.home;
@@ -84,6 +97,7 @@ class _SonaAppState extends State<SonaApp> with WidgetsBindingObserver {
           initialLyrics: lyrics,
           initialLibraryTab: libTab,
           initialWallpaperId: wallId,
+          initialGlassStyle: glassStyle,
         ));
       });
     }
@@ -91,7 +105,13 @@ class _SonaAppState extends State<SonaApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    final active = state == AppLifecycleState.resumed;
+    if (_isForeground != active) {
+      _isForeground = active;
+      SonaGlassConfig.isForeground = active;
+      if (mounted) setState(() {});
+    }
+    if (active) {
       unawaited(_controller.refreshPermissionStates());
     }
   }
@@ -124,7 +144,10 @@ class _SonaAppState extends State<SonaApp> with WidgetsBindingObserver {
               secondary: Color(0xFF7B93C8),
             ),
           ),
-          home: SonaShell(controller: _controller),
+          home: TickerMode(
+            enabled: _isForeground,
+            child: SonaShell(controller: _controller),
+          ),
         );
       },
     );
@@ -141,20 +164,36 @@ class SonaShell extends StatefulWidget {
 }
 
 class _SonaShellState extends State<SonaShell> {
-  bool _precached = false;
+  bool _precachedInitial = false;
+  Timer? _lazyPrecacheTimer;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_precached) {
-      _precached = true;
-      for (final w in WallpaperTheme.presets) {
-        precacheImage(AssetImage(w.assetPath), context);
+    if (!_precachedInitial) {
+      _precachedInitial = true;
+      // Only precache the ACTIVE wallpaper & cover on frame 1 (zero cold-start decode spike!)
+      final c = widget.controller;
+      precacheImage(AssetImage(c.activeWallpaper.assetPath), context);
+      if (c.tracks.isNotEmpty) {
+        precacheImage(AssetImage(c.currentTrack.coverAsset), context);
       }
-      for (final t in widget.controller.tracks) {
-        precacheImage(AssetImage(t.coverAsset), context);
-      }
+      // Warm remaining wallpapers gently only when idle after launch
+      _lazyPrecacheTimer = Timer(const Duration(milliseconds: 2600), () {
+        if (!mounted || !SonaGlassConfig.isForeground) return;
+        for (final w in WallpaperTheme.presets) {
+          if (w.id != widget.controller.wallpaperId) {
+            precacheImage(AssetImage(w.assetPath), context);
+          }
+        }
+      });
     }
+  }
+
+  @override
+  void dispose() {
+    _lazyPrecacheTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -162,6 +201,7 @@ class _SonaShellState extends State<SonaShell> {
     final c = widget.controller;
     SonaGlassConfig.jellyIntensity = c.jellyIntensity;
     SonaGlassConfig.shaderEnabled = c.useLiquidShader;
+    SonaGlassConfig.materialStyle = c.glassStyle;
     final showMiniPlayer = c.activeTab != AppTab.player && c.activeTab != AppTab.similar;
 
     return PopScope(
@@ -188,24 +228,21 @@ class _SonaShellState extends State<SonaShell> {
                 ? c.currentTrack.secondaryColor
                 : c.activeWallpaper.secondaryColor,
             frostStrength: c.ambientIntensity,
-            isPlaying: c.isPlaying,
+            isPlaying: c.isPlaying && SonaGlassConfig.isForeground,
             useShader: c.useLiquidShader,
             child: SafeArea(
               bottom: false,
               child: Stack(
                 children: [
-                  // Smooth GPU-friendly cross-fade + scale between tabs
+                  // Ultra-lightweight GPU cross-fade between tabs (zero double-scale raster lag!)
                   Positioned.fill(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 280),
+                      duration: const Duration(milliseconds: 190),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
                       transitionBuilder: (child, anim) => FadeTransition(
                         opacity: anim,
-                        child: ScaleTransition(
-                          scale: Tween<double>(begin: 0.975, end: 1.0).animate(anim),
-                          child: child,
-                        ),
+                        child: child,
                       ),
                       child: KeyedSubtree(
                         key: ValueKey('${c.activeTab.name}_${c.language}'),
@@ -254,7 +291,7 @@ class _SonaShellState extends State<SonaShell> {
                     ),
                   ),
 
-                  // Sleek Floating Liquid Glass Toast
+                  // Sleek Floating Optical Glass Toast (zero extra BackdropFilter!)
                   if (c.toastMessage != null)
                     Positioned(
                       top: 12,
@@ -264,8 +301,7 @@ class _SonaShellState extends State<SonaShell> {
                         child: Center(
                           child: GlassCard(
                             borderRadius: 22,
-                            blurSigma: 16,
-                            liveBlur: true,
+                            liveBlur: false,
                             tintColor: c.activeWallpaper.primaryColor,
                             fillOpacity: 0.24,
                             borderOpacity: 0.36,

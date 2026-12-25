@@ -481,13 +481,27 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                               },
                             ),
                             const Spacer(),
-                            Container(
-                              width: 38,
-                              height: 4.5,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.40),
-                                borderRadius: BorderRadius.circular(3),
-                              ),
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 38,
+                                  height: 4.5,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.42),
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  s.t('playing_from'),
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.56),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
                             const Spacer(),
                             GlassIconButton(
@@ -981,156 +995,242 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                     ),
                   ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
 
-                // Subtle action chips: Lyrics · Orbital Similar · Total time · Sleep Timer (when active)
+                // Crystal-clear horizontal Liquid Glass scrubber + tabular elapsed/total times
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 6,
+                  child: Column(
                     children: [
-                      _MicroGlassChip(
-                        icon: Icons.lyrics_outlined,
-                        label: s.t('lyrics'),
-                        active: c.showLyrics,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          c.toggleLyrics();
-                        },
-                      ),
-                      _MicroGlassChip(
-                        icon: Icons.blur_circular_rounded,
-                        label: s.t('similar'),
-                        active: false,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          c.setTab(AppTab.similar);
-                        },
-                      ),
-                      if (c.sleepTimerMinutes > 0)
-                        _MicroGlassChip(
-                          icon: Icons.bedtime_rounded,
-                          label:
-                              '${AppStrings.formatDigits('${c.sleepTimerMinutes}', c.usePersianDigits)} ${s.t('sleep_min')}',
-                          active: true,
-                          onTap: () => _openSleepTimerSheet(context),
+                      SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          activeTrackColor: Colors.white,
+                          inactiveTrackColor: Colors.white.withValues(alpha: 0.16),
+                          thumbColor: Colors.white,
+                          trackHeight: 3.4,
+                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.5),
                         ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          color: Colors.white.withValues(alpha: 0.06),
+                        child: Slider(
+                          value: c.progress.clamp(0.0, 1.0),
+                          onChanged: (v) => c.seekToProgress(v),
                         ),
-                        child: Text(
-                          AppStrings.formatDuration(track.durationMs, c.usePersianDigits),
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.62),
-                            fontSize: 12,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Row(
+                          children: [
+                            Text(
+                              AppStrings.formatDuration(c.positionMs, c.usePersianDigits),
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.72),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              AppStrings.formatDuration(track.durationMs, c.usePersianDigits),
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.56),
+                                fontSize: 11.5,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
 
-                const SizedBox(height: 24),
+                const SizedBox(height: 10),
 
-                // Transport Controls Row: Shuffle · Prev · Play/Pause · Next · Repeat
+                // Crystal-clear 4-action Liquid Glass Capsule Row
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: GlassCard(
+                    borderRadius: 24,
+                    blurSigma: 20,
+                    fillOpacity: 0.08,
+                    borderOpacity: 0.18,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _MicroGlassChip(
+                          icon: Icons.lyrics_outlined,
+                          label: s.t('lyrics'),
+                          active: c.showLyrics,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            c.toggleLyrics();
+                          },
+                        ),
+                        _MicroGlassChip(
+                          icon: Icons.blur_circular_rounded,
+                          label: s.t('similar'),
+                          active: false,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            c.setTab(AppTab.similar);
+                          },
+                        ),
+                        _MicroGlassChip(
+                          icon: Icons.bedtime_rounded,
+                          label: c.sleepTimerMinutes > 0
+                              ? '${AppStrings.formatDigits('${c.sleepTimerMinutes}', c.usePersianDigits)}′'
+                              : s.t('sleep_off'),
+                          active: c.sleepTimerMinutes > 0,
+                          onTap: () => _openSleepTimerSheet(context),
+                        ),
+                        _MicroGlassChip(
+                          icon: Icons.queue_music_rounded,
+                          label: s.t('queue'),
+                          active: false,
+                          onTap: () => _openQueueSheet(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+
+                // Transport Controls Row: Shuffle · Prev · Play/Pause · Next · Repeat (with active dots)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 22),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      IconButton(
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          c.toggleShuffle();
-                        },
-                        icon: Icon(
-                          Icons.shuffle_rounded,
-                          size: 22,
-                          color: c.shuffle
-                              ? const Color(0xFF8BE2FF)
-                              : Colors.white.withValues(alpha: 0.68),
-                        ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              c.toggleShuffle();
+                            },
+                            icon: Icon(
+                              Icons.shuffle_rounded,
+                              size: 22,
+                              color: c.shuffle
+                                  ? const Color(0xFF8BE2FF)
+                                  : Colors.white.withValues(alpha: 0.68),
+                            ),
+                          ),
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            width: c.shuffle ? 5 : 0,
+                            height: c.shuffle ? 5 : 0,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Color(0xFF8BE2FF),
+                            ),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        onPressed: () {
+                      IosPressScale(
+                        pressedScale: 0.84,
+                        onTap: () {
                           HapticFeedback.lightImpact();
                           c.isFa ? c.nextTrack() : c.previousTrack();
                         },
-                        icon: const Icon(
-                          Icons.skip_previous_rounded,
-                          size: 32,
-                          color: Colors.white,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.skip_previous_rounded,
+                            size: 34,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
-                      // Luminous White Circular Play/Pause Button with iOS Spring Scale
+                      // Luminous White Circular Play/Pause Button with Semi-Jelly Elastic Bounce
                       IosPressScale(
-                        pressedScale: 0.88,
+                        pressedScale: 0.84,
                         onTap: () {
                           HapticFeedback.mediumImpact();
                           c.togglePlayPause();
                         },
                         child: Container(
-                          width: 68,
-                          height: 68,
+                          width: 72,
+                          height: 72,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Colors.white,
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.white, Color(0xFFECEAF5)],
+                            ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.white.withValues(alpha: 0.28),
-                                blurRadius: 24,
+                                color: Colors.white.withValues(alpha: 0.34),
+                                blurRadius: 26,
                                 spreadRadius: 2,
                               ),
                               BoxShadow(
-                                color: track.primaryColor.withValues(alpha: 0.45),
-                                blurRadius: 30,
+                                color: track.primaryColor.withValues(alpha: 0.55),
+                                blurRadius: 34,
                               ),
                             ],
                           ),
                           child: Icon(
                             c.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
                             color: const Color(0xFF0A0A10),
-                            size: 34,
+                            size: 36,
                           ),
                         ),
                       ),
-                      IconButton(
-                        onPressed: () {
+                      IosPressScale(
+                        pressedScale: 0.84,
+                        onTap: () {
                           HapticFeedback.lightImpact();
                           c.isFa ? c.previousTrack() : c.nextTrack();
                         },
-                        icon: const Icon(
-                          Icons.skip_next_rounded,
-                          size: 32,
-                          color: Colors.white,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.skip_next_rounded,
+                            size: 34,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
-                      IconButton(
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          c.cycleTrackRepeatMode();
-                        },
-                        icon: Icon(
-                          c.repeatMode == TrackRepeatMode.one
-                              ? Icons.repeat_one_rounded
-                              : Icons.repeat_rounded,
-                          size: 22,
-                          color: c.repeatMode != TrackRepeatMode.off
-                              ? const Color(0xFF8BE2FF)
-                              : Colors.white.withValues(alpha: 0.68),
-                        ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              c.cycleTrackRepeatMode();
+                            },
+                            icon: Icon(
+                              c.repeatMode == TrackRepeatMode.one
+                                  ? Icons.repeat_one_rounded
+                                  : Icons.repeat_rounded,
+                              size: 22,
+                              color: c.repeatMode != TrackRepeatMode.off
+                                  ? const Color(0xFF8BE2FF)
+                                  : Colors.white.withValues(alpha: 0.68),
+                            ),
+                          ),
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            width: c.repeatMode != TrackRepeatMode.off ? 5 : 0,
+                            height: c.repeatMode != TrackRepeatMode.off ? 5 : 0,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Color(0xFF8BE2FF),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
 
-                const SizedBox(height: 26),
+                const SizedBox(height: 18),
 
                 // Next Songs peek card (Matches reference image 1!)
                 Padding(
@@ -1246,37 +1346,46 @@ class _MicroGlassChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IosPressScale(
-      pressedScale: 0.93,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          color: active
-              ? Colors.white.withValues(alpha: 0.22)
-              : Colors.white.withValues(alpha: 0.08),
-          border: Border.all(
+    return Expanded(
+      child: IosPressScale(
+        pressedScale: 0.88,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
             color: active
-                ? Colors.white.withValues(alpha: 0.42)
-                : Colors.white.withValues(alpha: 0.14),
-            width: 0.9,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: Colors.white.withValues(alpha: 0.88)),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.9),
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
+                ? Colors.white.withValues(alpha: 0.22)
+                : Colors.transparent,
+            border: Border.all(
+              color: active
+                  ? Colors.white.withValues(alpha: 0.36)
+                  : Colors.transparent,
+              width: 0.9,
             ),
-          ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 19,
+                color: active ? Colors.white : Colors.white.withValues(alpha: 0.78),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? Colors.white : Colors.white.withValues(alpha: 0.68),
+                  fontSize: 10.2,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

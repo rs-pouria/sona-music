@@ -55,8 +55,10 @@ class MainActivity : FlutterActivity() {
         private const val METHOD_CHANNEL = "com.auraglass.music/engine"
         private const val EVENT_CHANNEL = "com.auraglass.music/events"
         private const val REQ_AUDIO_PERMISSION = 4102
-        private const val NOTIF_CHANNEL_ID = "sona_media_session_v2"
-        private const val NOTIF_ID = 7071
+        private const val REQ_STARTUP_PERMISSIONS = 4103
+        private const val REQ_NOTIF_PERMISSION = 4104
+        private const val NOTIF_CHANNEL_ID = "sona_media_hyperos_v3"
+        private const val NOTIF_ID = 7072
 
         private val AUDIO_EXTENSIONS = setOf(
             "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma", "amr", "m4b", "aiff", "alac"
@@ -85,6 +87,8 @@ class MainActivity : FlutterActivity() {
 
     private var eventSink: EventChannel.EventSink? = null
     private var pendingPermResult: MethodChannel.Result? = null
+    private var pendingNotifResult: MethodChannel.Result? = null
+    private var pendingStartupResult: MethodChannel.Result? = null
     private var mediaObserver: ContentObserver? = null
     private var mediaChangeDebouncer: Runnable? = null
 
@@ -140,6 +144,7 @@ class MainActivity : FlutterActivity() {
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         initMediaSession()
+        SonaPlaybackService.ensureChannel(this)
         createNotificationChannel()
         registerMediaObserver()
     }
@@ -198,6 +203,9 @@ class MainActivity : FlutterActivity() {
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, artist)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION, album)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs.coerceAtLeast(0L))
             if (coverBmp != null) {
                 builder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, coverBmp)
@@ -249,6 +257,9 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "hasAudioPermission" -> result.success(hasAudioPermission())
                     "requestAudioPermission" -> requestAudioPermission(result)
+                    "hasNotificationPermission" -> result.success(hasNotificationPermission())
+                    "requestNotificationPermission" -> requestNotificationPermission(result)
+                    "requestStartupPermissions" -> requestStartupPermissions(result)
                     "openAppSettings" -> {
                         try {
                             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -259,6 +270,45 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (_: Exception) {
                             result.success(false)
+                        }
+                    }
+                    "openNotificationSettings" -> {
+                        try {
+                            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            } else {
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", packageName, null)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "openBatterySettings" -> {
+                        try {
+                            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            try {
+                                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", packageName, null)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(fallback)
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
                         }
                     }
                     "scanDeviceAudio" -> {
@@ -343,7 +393,7 @@ class MainActivity : FlutterActivity() {
                     "stop" -> {
                         releasePlayer()
                         updateMediaSessionPlaybackState(false, 0L)
-                        notificationManager?.cancel(NOTIF_ID)
+                        SonaPlaybackService.stopService(this)
                         result.success(true)
                     }
                     "setVolume" -> {
@@ -394,33 +444,28 @@ class MainActivity : FlutterActivity() {
                                         lastDurationMs,
                                         bmp
                                     )
-                                    SonaWidgetProvider.updateAll(
-                                        this,
-                                        lastTitle,
-                                        lastArtist,
-                                        lastPlaying,
-                                        bmp
-                                    )
-                                } else {
-                                    SonaWidgetProvider.updateAll(
-                                        this,
-                                        lastTitle,
-                                        lastArtist,
-                                        lastPlaying,
-                                        bmp
-                                    )
                                 }
+                                SonaWidgetProvider.updateAll(
+                                    this,
+                                    lastTitle,
+                                    lastArtist,
+                                    lastPlaying,
+                                    bmp
+                                )
                                 updateMediaSessionPlaybackState(lastPlaying, lastPositionMs)
                                 if (notificationEnabled) {
-                                    postModernMediaNotification(
+                                    SonaPlaybackService.updateNotification(
+                                        this,
+                                        mediaSession?.sessionToken,
                                         lastTitle,
                                         lastArtist,
-                                        lastPlaying,
+                                        lastAlbum,
                                         lastAccentColor,
+                                        lastPlaying,
                                         bmp
                                     )
                                 } else {
-                                    notificationManager?.cancel(NOTIF_ID)
+                                    SonaPlaybackService.stopService(this)
                                 }
                             }
                         }
@@ -736,7 +781,7 @@ class MainActivity : FlutterActivity() {
             connectTimeout = 8000
             readTimeout = 8000
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "SonaMusicPlayer/1.2.0 (Android)")
+            setRequestProperty("User-Agent", "SonaMusicPlayer/2.0.0 (Android)")
             setRequestProperty("Accept", "application/json")
         }
         return try {
@@ -762,6 +807,14 @@ class MainActivity : FlutterActivity() {
             PackageManager.PERMISSION_GRANTED
     }
 
+    private fun hasNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+        return true
+    }
+
     private fun requestAudioPermission(result: MethodChannel.Result) {
         if (hasAudioPermission()) {
             result.success(true)
@@ -771,16 +824,61 @@ class MainActivity : FlutterActivity() {
         ActivityCompat.requestPermissions(this, arrayOf(requiredAudioPermission()), REQ_AUDIO_PERMISSION)
     }
 
+    private fun requestNotificationPermission(result: MethodChannel.Result) {
+        if (hasNotificationPermission() || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            result.success(true)
+            return
+        }
+        pendingNotifResult = result
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            REQ_NOTIF_PERMISSION
+        )
+    }
+
+    private fun requestStartupPermissions(result: MethodChannel.Result) {
+        val needed = mutableListOf<String>()
+        if (!hasAudioPermission()) {
+            needed.add(requiredAudioPermission())
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission()) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (needed.isEmpty()) {
+            result.success(mapOf("audio" to true, "notification" to true))
+            return
+        }
+        pendingStartupResult = result
+        ActivityCompat.requestPermissions(this, needed.toTypedArray(), REQ_STARTUP_PERMISSIONS)
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_AUDIO_PERMISSION) {
-            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
-            pendingPermResult?.success(granted)
-            pendingPermResult = null
+        when (requestCode) {
+            REQ_AUDIO_PERMISSION -> {
+                val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                pendingPermResult?.success(granted)
+                pendingPermResult = null
+            }
+            REQ_NOTIF_PERMISSION -> {
+                val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                pendingNotifResult?.success(granted)
+                pendingNotifResult = null
+            }
+            REQ_STARTUP_PERMISSIONS -> {
+                pendingStartupResult?.success(
+                    mapOf(
+                        "audio" to hasAudioPermission(),
+                        "notification" to hasNotificationPermission()
+                    )
+                )
+                pendingStartupResult = null
+            }
         }
     }
 

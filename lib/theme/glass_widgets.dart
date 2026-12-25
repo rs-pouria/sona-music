@@ -5,7 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../models/music_models.dart';
 import 'file_image_helper.dart';
 
-/// Fluid Apple-style spring scale press feedback with subtle haptic tap
+/// Global runtime multiplier for iOS 26 Liquid Glass semi-jelly elasticity (0.0 = calm, 1.0 = lush jelly)
+class JellyConfig {
+  static double intensity = 0.82;
+}
+
+/// Fluid iOS 26 semi-jelly press feedback with anisotropic squish-and-stretch spring rebound
 class IosPressScale extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -16,7 +21,7 @@ class IosPressScale extends StatefulWidget {
     super.key,
     required this.child,
     this.onTap,
-    this.pressedScale = 0.94,
+    this.pressedScale = 0.93,
     this.enableHaptic = true,
   });
 
@@ -24,16 +29,37 @@ class IosPressScale extends StatefulWidget {
   State<IosPressScale> createState() => _IosPressScaleState();
 }
 
-class _IosPressScaleState extends State<IosPressScale> {
+class _IosPressScaleState extends State<IosPressScale>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
   bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   void _setPressed(bool v) {
     if (_pressed == v) return;
     setState(() => _pressed = v);
+    if (!v) {
+      _ctrl.forward(from: 0.0);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final k = JellyConfig.intensity.clamp(0.0, 1.0);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: widget.onTap != null ? (_) => _setPressed(true) : null,
@@ -45,10 +71,29 @@ class _IosPressScaleState extends State<IosPressScale> {
             }
           : null,
       onTapCancel: () => _setPressed(false),
-      child: AnimatedScale(
-        scale: _pressed ? widget.pressedScale : 1.0,
-        duration: Duration(milliseconds: _pressed ? 90 : 210),
-        curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, child) {
+          double sx = 1.0;
+          double sy = 1.0;
+          if (_pressed) {
+            final depth = (1.0 - widget.pressedScale) * (0.55 + 0.65 * k);
+            // Semi-jelly squish: compress vertically slightly more and widen horizontally!
+            sx = 1.0 + depth * 0.42;
+            sy = 1.0 - depth * 1.15;
+          } else if (_ctrl.isAnimating || _ctrl.value > 0 && _ctrl.value < 1) {
+            final t = _ctrl.value;
+            final decay = exp(-6.2 * t);
+            final wave = sin(t * pi * 3.2) * decay * 0.068 * k;
+            sx = 1.0 - wave * 0.72;
+            sy = 1.0 + wave;
+          }
+          return Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.diagonal3Values(sx, sy, 1.0),
+            child: child,
+          );
+        },
         child: widget.child,
       ),
     );
@@ -240,6 +285,11 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = tintColor ?? Colors.white;
+    final bodyOpacity = (fillOpacity * 0.92).clamp(0.055, 0.28);
+    final rimBright = (borderOpacity * 1.95).clamp(0.18, 0.44);
+    final rimMid = (borderOpacity * 0.72).clamp(0.08, 0.20);
+    final rimLow = (borderOpacity * 0.42).clamp(0.06, 0.14);
+
     final box = ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: BackdropFilter(
@@ -247,39 +297,77 @@ class GlassCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(borderRadius),
+            // Dual-edge optical refraction rim
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Colors.white.withValues(alpha: (borderOpacity * 1.45).clamp(0.08, 0.34)),
-                Colors.white.withValues(alpha: borderOpacity * 0.48),
-                Colors.white.withValues(alpha: borderOpacity * 0.18),
+                Colors.white.withValues(alpha: rimBright),
+                tint.withValues(alpha: rimMid),
+                Colors.white.withValues(alpha: rimLow),
+                Colors.white.withValues(alpha: rimMid * 1.25),
               ],
+              stops: const [0.0, 0.34, 0.70, 1.0],
             ),
           ),
           padding: const EdgeInsets.all(0.95),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(max(0, borderRadius - 1)),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  tint.withValues(alpha: fillOpacity + 0.045),
-                  const Color(0xFF0E0C16).withValues(alpha: 0.42),
-                  const Color(0xFF06050B).withValues(alpha: 0.56),
-                ],
-              ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(max(0, borderRadius - 1)),
+            child: Stack(
+              children: [
+                // Uniform airy frosted glass body (zero dark half-band artifacts!)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          tint.withValues(alpha: bodyOpacity + 0.055),
+                          const Color(0xFF151423).withValues(alpha: 0.34),
+                          const Color(0xFF0E0D19).withValues(alpha: 0.46),
+                        ],
+                        stops: const [0.0, 0.42, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+                // Curved top optical specular catchlight (iOS 26 Liquid Glass lens sheen!)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 36,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.14),
+                            Colors.white.withValues(alpha: 0.03),
+                            Colors.transparent,
+                          ],
+                          stops: const [0.0, 0.45, 1.0],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: padding ?? EdgeInsets.zero,
+                  child: child,
+                ),
+              ],
             ),
-            child: child,
           ),
         ),
       ),
     );
     if (onTap == null) return box;
     return IosPressScale(
-      pressedScale: 0.975,
+      pressedScale: 0.96,
       onTap: onTap,
       child: box,
     );
@@ -476,42 +564,103 @@ class FloatingGlassMiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final alignStart = isFa ? Alignment.centerRight : Alignment.centerLeft;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            child: Container(
-              height: 68,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                color: const Color(0xFF0E0C18).withValues(alpha: 0.68),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  width: 1,
-                ),
+    final alignStart = isFa ? Alignment.bottomRight : Alignment.bottomLeft;
+    return IosPressScale(
+      pressedScale: 0.96,
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+          child: Container(
+            height: 68,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withValues(alpha: 0.34),
+                  track.primaryColor.withValues(alpha: 0.24),
+                  Colors.white.withValues(alpha: 0.14),
+                ],
               ),
+            ),
+            padding: const EdgeInsets.all(0.95),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(27),
               child: Stack(
                 children: [
-                  // Inline translucent progress fill wash matching cover ambient color
-                  Align(
-                    alignment: alignStart,
-                    child: FractionallySizedBox(
-                      widthFactor: progress.clamp(0.0, 1.0),
-                      heightFactor: 1.0,
+                  // Uniform airy tinted Liquid Glass base (zero harsh vertical split!)
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            track.primaryColor.withValues(alpha: 0.20),
+                            const Color(0xFF161526).withValues(alpha: 0.56),
+                            const Color(0xFF0E0D19).withValues(alpha: 0.72),
+                          ],
+                          stops: const [0.0, 0.45, 1.0],
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Top optical curved lens sheen
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 24,
+                    child: IgnorePointer(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            begin: isFa ? Alignment.centerRight : Alignment.centerLeft,
-                            end: isFa ? Alignment.centerLeft : Alignment.centerRight,
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
                             colors: [
-                              track.primaryColor.withValues(alpha: 0.44),
-                              track.primaryColor.withValues(alpha: 0.16),
+                              Colors.white.withValues(alpha: 0.16),
+                              Colors.transparent,
                             ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Sleek glowing hairline progress rail along bottom edge
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 0,
+                    child: Container(
+                      height: 2.6,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                      child: Align(
+                        alignment: alignStart,
+                        child: FractionallySizedBox(
+                          widthFactor: progress.clamp(0.02, 1.0),
+                          heightFactor: 1.0,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(2),
+                              gradient: LinearGradient(
+                                colors: [
+                                  track.primaryColor.withValues(alpha: 0.9),
+                                  Colors.white,
+                                ],
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: track.primaryColor.withValues(alpha: 0.8),
+                                  blurRadius: 8,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -527,7 +676,7 @@ class FloatingGlassMiniPlayer extends StatelessWidget {
                             boxShadow: [
                               BoxShadow(
                                 color: track.primaryColor.withValues(alpha: 0.45),
-                                blurRadius: 12,
+                                blurRadius: 14,
                               ),
                             ],
                           ),
@@ -550,32 +699,62 @@ class FloatingGlassMiniPlayer extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                track.displayArtist(isFa),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.62),
-                                  fontSize: 12,
-                                ),
+                              Row(
+                                children: [
+                                  AnimatedEqualizerBars(
+                                    playing: isPlaying,
+                                    color: const Color(0xFF9BE6FF),
+                                    height: 11,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      track.displayArtist(isFa),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(alpha: 0.68),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
                         ),
-                        IconButton(
-                          onPressed: onTogglePlay,
-                          icon: Icon(
-                            isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                            color: Colors.white,
-                            size: 28,
+                        IosPressScale(
+                          pressedScale: 0.84,
+                          onTap: onTogglePlay,
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.14),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.22),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Icon(
+                              isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 24,
+                            ),
                           ),
                         ),
-                        IconButton(
-                          onPressed: onNext,
-                          icon: Icon(
-                            isFa ? Icons.skip_previous_rounded : Icons.skip_next_rounded,
-                            color: Colors.white.withValues(alpha: 0.9),
-                            size: 25,
+                        const SizedBox(width: 6),
+                        IosPressScale(
+                          pressedScale: 0.84,
+                          onTap: onNext,
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Icon(
+                              isFa ? Icons.skip_previous_rounded : Icons.skip_next_rounded,
+                              color: Colors.white.withValues(alpha: 0.92),
+                              size: 25,
+                            ),
                           ),
                         ),
                       ],
@@ -591,7 +770,7 @@ class FloatingGlassMiniPlayer extends StatelessWidget {
   }
 }
 
-/// Floating glass pill dock matching AmazingUI's 5-slot orbital orb navbar
+/// iOS 26 Liquid Glass morphing pill dock with a sliding translucent jelly bubble lens
 class FloatingGlassDock extends StatelessWidget {
   final AppTab activeTab;
   final Track currentTrack;
@@ -606,96 +785,221 @@ class FloatingGlassDock extends StatelessWidget {
     required this.onSelect,
   });
 
+  int _tabIndex(AppTab tab) {
+    switch (tab) {
+      case AppTab.home:
+        return 0;
+      case AppTab.library:
+        return 1;
+      case AppTab.player:
+        return 2;
+      case AppTab.similar:
+        return 3;
+      case AppTab.smartGuard:
+        return 4;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final idx = _tabIndex(activeTab);
+    final alignX = -1.0 + (idx / 4.0) * 2.0; // -1..1 in logical order
+    final physicalAlignX = isRtl ? -alignX : alignX;
+    final accent = currentTrack.primaryColor;
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(36),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
         child: Container(
-          height: 66,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          height: 68,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(36),
+            // Luminous dual-edge glass refraction border
             gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
               colors: [
-                Colors.white.withValues(alpha: 0.11),
-                const Color(0xFF0A0912).withValues(alpha: 0.78),
+                Colors.white.withValues(alpha: 0.36),
+                accent.withValues(alpha: 0.22),
+                Colors.white.withValues(alpha: 0.14),
               ],
             ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.16),
-              width: 1.0,
-            ),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _DockIcon(
-                icon: activeTab == AppTab.home ? Icons.home_rounded : Icons.home_outlined,
-                active: activeTab == AppTab.home,
-                accent: currentTrack.primaryColor,
-                onTap: () => onSelect(AppTab.home),
-              ),
-              _DockIcon(
-                icon: activeTab == AppTab.library
-                    ? Icons.library_music_rounded
-                    : Icons.queue_music_rounded,
-                active: activeTab == AppTab.library,
-                accent: currentTrack.primaryColor,
-                onTap: () => onSelect(AppTab.library),
-              ),
-              // Central Glowing Circular Artwork Orb -> Now Playing
-              GestureDetector(
-                onTap: () => onSelect(AppTab.player),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 280),
-                  width: activeTab == AppTab.player ? 48 : 44,
-                  height: activeTab == AppTab.player ? 48 : 44,
-                  padding: const EdgeInsets.all(2.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: activeTab == AppTab.player
-                          ? [Colors.white, currentTrack.primaryColor.withValues(alpha: 0.9)]
-                          : [
-                              currentTrack.primaryColor.withValues(alpha: 0.8),
-                              Colors.white.withValues(alpha: 0.35),
-                            ],
+          padding: const EdgeInsets.all(1.0),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(35),
+            child: Stack(
+              children: [
+                // Uniform deep translucent frosted pill body
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.white.withValues(alpha: 0.13),
+                          const Color(0xFF131222).withValues(alpha: 0.64),
+                          const Color(0xFF0A0914).withValues(alpha: 0.80),
+                        ],
+                      ),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: currentTrack.primaryColor.withValues(
-                          alpha: activeTab == AppTab.player ? 0.75 : 0.42,
+                  ),
+                ),
+                // Top curved specular glass reflection
+                Positioned(
+                  top: 0,
+                  left: 16,
+                  right: 16,
+                  height: 22,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.18),
+                            Colors.transparent,
+                          ],
                         ),
-                        blurRadius: activeTab == AppTab.player ? 20 : 12,
-                        spreadRadius: 1,
+                      ),
+                    ),
+                  ),
+                ),
+                // Sliding Liquid Jelly Bubble Lens — exact sub-pixel centered over each of 5 equal slots!
+                if (activeTab != AppTab.player)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    child: AnimatedAlign(
+                      duration: const Duration(milliseconds: 420),
+                      curve: Curves.easeOutBack,
+                      alignment: Alignment(physicalAlignX, 0),
+                      child: FractionallySizedBox(
+                        widthFactor: 0.20,
+                        child: Center(
+                          child: Container(
+                            width: 56,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(25),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.white.withValues(alpha: 0.26),
+                                  accent.withValues(alpha: 0.22),
+                                ],
+                              ),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.34),
+                                width: 0.9,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: accent.withValues(alpha: 0.42),
+                                  blurRadius: 16,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: _DockIcon(
+                            icon: activeTab == AppTab.home ? Icons.home_rounded : Icons.home_outlined,
+                            active: activeTab == AppTab.home,
+                            onTap: () => onSelect(AppTab.home),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: _DockIcon(
+                            icon: activeTab == AppTab.library
+                                ? Icons.library_music_rounded
+                                : Icons.queue_music_rounded,
+                            active: activeTab == AppTab.library,
+                            onTap: () => onSelect(AppTab.library),
+                          ),
+                        ),
+                      ),
+                      // Central Luminous Jelly Artwork Orb -> Now Playing
+                      Expanded(
+                        child: Center(
+                          child: IosPressScale(
+                            pressedScale: 0.85,
+                            onTap: () {
+                              HapticFeedback.mediumImpact();
+                              onSelect(AppTab.player);
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 320),
+                              curve: Curves.easeOutBack,
+                              width: activeTab == AppTab.player ? 50 : 46,
+                              height: activeTab == AppTab.player ? 50 : 46,
+                              padding: const EdgeInsets.all(2.5),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: activeTab == AppTab.player
+                                      ? [Colors.white, accent.withValues(alpha: 0.95)]
+                                      : [
+                                          accent.withValues(alpha: 0.88),
+                                          Colors.white.withValues(alpha: 0.44),
+                                        ],
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: accent.withValues(
+                                      alpha: activeTab == AppTab.player ? 0.80 : 0.46,
+                                    ),
+                                    blurRadius: activeTab == AppTab.player ? 22 : 14,
+                                    spreadRadius: 1,
+                                  ),
+                                ],
+                              ),
+                              child: TrackCover(track: currentTrack, size: 44, circular: true),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: _DockIcon(
+                            icon: Icons.graphic_eq_rounded,
+                            active: activeTab == AppTab.similar,
+                            onTap: () => onSelect(AppTab.similar),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: _DockIcon(
+                            icon: activeTab == AppTab.smartGuard
+                                ? Icons.tune_rounded
+                                : Icons.tune_outlined,
+                            active: activeTab == AppTab.smartGuard,
+                            onTap: () => onSelect(AppTab.smartGuard),
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  child: TrackCover(track: currentTrack, size: 42, circular: true),
                 ),
-              ),
-              _DockIcon(
-                icon: Icons.graphic_eq_rounded,
-                active: activeTab == AppTab.similar,
-                accent: currentTrack.primaryColor,
-                onTap: () => onSelect(AppTab.similar),
-              ),
-              _DockIcon(
-                icon: activeTab == AppTab.smartGuard
-                    ? Icons.tune_rounded
-                    : Icons.tune_outlined,
-                active: activeTab == AppTab.smartGuard,
-                accent: currentTrack.primaryColor,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onSelect(AppTab.smartGuard);
-                },
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -706,45 +1010,47 @@ class FloatingGlassDock extends StatelessWidget {
 class _DockIcon extends StatelessWidget {
   final IconData icon;
   final bool active;
-  final Color accent;
   final VoidCallback onTap;
 
   const _DockIcon({
     required this.icon,
     required this.active,
-    required this.accent,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+    return IosPressScale(
+      pressedScale: 0.84,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
       child: SizedBox(
-        width: 48,
-        height: 48,
-        child: Stack(
-          alignment: Alignment.center,
+        width: 52,
+        height: 52,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (active)
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      accent.withValues(alpha: 0.45),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
+            AnimatedScale(
+              scale: active ? 1.12 : 1.0,
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutBack,
+              child: Icon(
+                icon,
+                size: 24,
+                color: active ? Colors.white : Colors.white.withValues(alpha: 0.56),
               ),
-            Icon(
-              icon,
-              size: 24,
-              color: active ? Colors.white : Colors.white.withValues(alpha: 0.56),
+            ),
+            const SizedBox(height: 3),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              width: active ? 5 : 0,
+              height: active ? 5 : 0,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.9),
+              ),
             ),
           ],
         ),

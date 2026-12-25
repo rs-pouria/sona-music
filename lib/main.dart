@@ -142,6 +142,7 @@ class _AuraGlassShellState extends State<AuraGlassShell> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    JellyConfig.intensity = c.jellyIntensity;
     final showMiniPlayer = c.activeTab != AppTab.player && c.activeTab != AppTab.similar;
 
     return Directionality(

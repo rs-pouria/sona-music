@@ -304,44 +304,94 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              SizedBox(
-                height: 38,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: subTabs.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) {
-                    final active = c.librarySubTab == i;
-                    return GestureDetector(
-                      onTap: () => c.setLibrarySubTab(i),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          color: active
-                              ? Colors.white
-                              : Colors.white.withValues(alpha: 0.08),
-                          border: Border.all(
+              ShaderMask(
+                shaderCallback: (bounds) => LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    isFa ? Colors.transparent : Colors.white,
+                    Colors.white,
+                    Colors.white,
+                    isFa ? Colors.white : Colors.transparent,
+                  ],
+                  stops: const [0.0, 0.08, 0.92, 1.0],
+                ).createShader(bounds),
+                blendMode: BlendMode.dstIn,
+                child: SizedBox(
+                  height: 38,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    itemCount: subTabs.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) {
+                      final active = c.librarySubTab == i;
+                      return IosPressScale(
+                        pressedScale: 0.90,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          c.setLibrarySubTab(i);
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 240),
+                          curve: Curves.easeOutBack,
+                          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
                             color: active
                                 ? Colors.white
-                                : Colors.white.withValues(alpha: 0.14),
+                                : Colors.white.withValues(alpha: 0.09),
+                            border: Border.all(
+                              color: active
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.16),
+                            ),
+                            boxShadow: active
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.white.withValues(alpha: 0.24),
+                                      blurRadius: 12,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Text(
+                            subTabs[i],
+                            style: TextStyle(
+                              color: active
+                                  ? const Color(0xFF0A0A12)
+                                  : Colors.white.withValues(alpha: 0.84),
+                              fontSize: 12.5,
+                              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                            ),
                           ),
                         ),
-                        child: Text(
-                          subTabs[i],
-                          style: TextStyle(
-                            color: active ? const Color(0xFF0A0A12) : Colors.white.withValues(alpha: 0.8),
-                            fontSize: 12.5,
-                            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
+              if (c.librarySubTab == 0) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.swipe_rounded,
+                      size: 13.5,
+                      color: Colors.white.withValues(alpha: 0.44),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      s.t('swipe_hint'),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.44),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

@@ -29,12 +29,14 @@ class AppController extends ChangeNotifier {
   bool _usePersianDigits = true;
   double _glassBlurSigma = 24.0;
   double _ambientIntensity = 0.88;
+  double _jellyIntensity = 0.82;
   bool _autoWatchEnabled = true;
   bool _strictDupeGuard = true;
   String _activeEqId = 'studio_glass';
 
   bool _isScanning = false;
   bool _hasAudioPermission = false;
+  bool _hasNotificationPermission = true;
   bool _autoRequestedPermission = false;
   bool _showDemoTracks = true;
   bool _hasScannedOnce = false;
@@ -73,12 +75,14 @@ class AppController extends ChangeNotifier {
   bool get usePersianDigits => isFa && _usePersianDigits;
   double get glassBlurSigma => _glassBlurSigma;
   double get ambientIntensity => _ambientIntensity;
+  double get jellyIntensity => _jellyIntensity;
   bool get autoWatchEnabled => _autoWatchEnabled;
   bool get strictDupeGuard => _strictDupeGuard;
   String get activeEqId => _activeEqId;
 
   bool get isScanning => _isScanning;
   bool get hasAudioPermission => _hasAudioPermission;
+  bool get hasNotificationPermission => _hasNotificationPermission;
   bool get isAndroidDevice => _bridge.isAndroid;
   bool get showDemoTracks => _showDemoTracks;
   bool get hasLocalTracks => _localTracks.isNotEmpty;
@@ -190,6 +194,7 @@ class AppController extends ChangeNotifier {
     if (initialLyrics != null) _showLyrics = initialLyrics;
     if (initialLibraryTab != null) _librarySubTab = initialLibraryTab;
     _hasAudioPermission = await _bridge.hasAudioPermission();
+    _hasNotificationPermission = await _bridge.hasNotificationPermission();
     _eventSub = _bridge.events.listen(_handleNativeEvent);
     if (autoStartPlaybackTimer) {
       _startFallbackTimer();
@@ -197,21 +202,28 @@ class AppController extends ChangeNotifier {
     unawaited(_syncSystemPlaybackUi());
     notifyListeners();
 
-    // Auto-discover phone music immediately on Android!
+    // Auto-request BOTH Music & Notification permissions immediately on Android entry!
     if (_bridge.isAndroid) {
-      if (_hasAudioPermission) {
+      final needsAny = !_hasAudioPermission || !_hasNotificationPermission;
+      if (!needsAny) {
         unawaited(runDeviceScan(silent: false, fromAutoStart: true));
       } else if (!_autoRequestedPermission) {
         _autoRequestedPermission = true;
         unawaited(_persistState());
-        Future.delayed(const Duration(milliseconds: 550), () async {
-          final granted = await _bridge.requestAudioPermission();
-          _hasAudioPermission = granted;
+        Future.delayed(const Duration(milliseconds: 520), () async {
+          final res = await _bridge.requestStartupPermissions();
+          _hasAudioPermission = res['audio'] ?? _hasAudioPermission;
+          _hasNotificationPermission = res['notification'] ?? _hasNotificationPermission;
           notifyListeners();
-          if (granted) {
+          if (_hasNotificationPermission) {
+            unawaited(_syncSystemPlaybackUi());
+          }
+          if (_hasAudioPermission) {
             await runDeviceScan(silent: false, fromAutoStart: true);
           }
         });
+      } else if (_hasAudioPermission) {
+        unawaited(runDeviceScan(silent: false, fromAutoStart: true));
       }
     }
   }
@@ -337,6 +349,7 @@ class AppController extends ChangeNotifier {
       _usePersianDigits = map['usePersianDigits'] as bool? ?? true;
       _glassBlurSigma = (map['glassBlurSigma'] as num?)?.toDouble().clamp(6.0, 36.0) ?? 24.0;
       _ambientIntensity = (map['ambientIntensity'] as num?)?.toDouble().clamp(0.2, 1.0) ?? 0.88;
+      _jellyIntensity = (map['jellyIntensity'] as num?)?.toDouble().clamp(0.0, 1.0) ?? 0.82;
       _autoWatchEnabled = map['autoWatchEnabled'] as bool? ?? true;
       _strictDupeGuard = map['strictDupeGuard'] as bool? ?? true;
       _showNotificationControls = map['showNotificationControls'] as bool? ?? true;
@@ -363,6 +376,7 @@ class AppController extends ChangeNotifier {
       'usePersianDigits': _usePersianDigits,
       'glassBlurSigma': _glassBlurSigma,
       'ambientIntensity': _ambientIntensity,
+      'jellyIntensity': _jellyIntensity,
       'autoWatchEnabled': _autoWatchEnabled,
       'strictDupeGuard': _strictDupeGuard,
       'showNotificationControls': _showNotificationControls,
@@ -375,6 +389,12 @@ class AppController extends ChangeNotifier {
     await _bridge.saveState(jsonEncode(payload));
   }
 
+  void setJellyIntensity(double value) {
+    _jellyIntensity = value.clamp(0.0, 1.0);
+    notifyListeners();
+    unawaited(_persistState());
+  }
+
   void setShowDemoTracks(bool value) {
     _showDemoTracks = value;
     _rebuildActiveTracks();
@@ -382,8 +402,40 @@ class AppController extends ChangeNotifier {
     unawaited(_persistState());
   }
 
+  Future<void> requestAllPermissions() async {
+    final res = await _bridge.requestStartupPermissions();
+    _hasAudioPermission = res['audio'] ?? _hasAudioPermission;
+    _hasNotificationPermission = res['notification'] ?? _hasNotificationPermission;
+    notifyListeners();
+    if (_hasNotificationPermission) {
+      unawaited(_syncSystemPlaybackUi());
+    }
+    if (_hasAudioPermission) {
+      await runDeviceScan(silent: false);
+    }
+  }
+
+  Future<void> requestNotificationPermission() async {
+    final granted = await _bridge.requestNotificationPermission();
+    _hasNotificationPermission = granted;
+    notifyListeners();
+    if (granted) {
+      unawaited(_syncSystemPlaybackUi());
+    } else {
+      await _bridge.openNotificationSettings();
+    }
+  }
+
   Future<void> openAppSettings() async {
     await _bridge.openAppSettings();
+  }
+
+  Future<void> openNotificationSettings() async {
+    await _bridge.openNotificationSettings();
+  }
+
+  Future<void> openBatterySettings() async {
+    await _bridge.openBatterySettings();
   }
 
   void setTab(AppTab tab) {

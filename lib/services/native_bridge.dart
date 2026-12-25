@@ -34,10 +34,63 @@ class NativeAudioBridge {
     }
   }
 
+  Future<bool> hasNotificationPermission() async {
+    if (!isAndroid) return true;
+    try {
+      return await _method.invokeMethod<bool>('hasNotificationPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> requestNotificationPermission() async {
+    if (!isAndroid) return true;
+    try {
+      return await _method.invokeMethod<bool>('requestNotificationPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, bool>> requestStartupPermissions() async {
+    if (!isAndroid) return {'audio': true, 'notification': true};
+    try {
+      final res = await _method.invokeMethod<dynamic>('requestStartupPermissions');
+      if (res is Map) {
+        return {
+          'audio': res['audio'] == true,
+          'notification': res['notification'] == true,
+        };
+      }
+    } catch (_) {}
+    return {
+      'audio': await hasAudioPermission(),
+      'notification': await hasNotificationPermission(),
+    };
+  }
+
   Future<bool> openAppSettings() async {
     if (!isAndroid) return false;
     try {
       return await _method.invokeMethod<bool>('openAppSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> openNotificationSettings() async {
+    if (!isAndroid) return false;
+    try {
+      return await _method.invokeMethod<bool>('openNotificationSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> openBatterySettings() async {
+    if (!isAndroid) return false;
+    try {
+      return await _method.invokeMethod<bool>('openBatterySettings') ?? false;
     } catch (_) {
       return false;
     }

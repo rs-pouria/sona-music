@@ -28,10 +28,34 @@ class HomeScreen extends StatelessWidget {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 185),
       children: [
-        // Header with greeting, live Auto-Watch pill, and instant FA/EN language toggle
+        // Header with minimalist Sona icon badge, greeting, and instant FA/EN pill
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            Container(
+              width: 44,
+              height: 44,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.white.withValues(alpha: 0.65),
+                    c.currentTrack.primaryColor.withValues(alpha: 0.6),
+                  ],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: c.currentTrack.primaryColor.withValues(alpha: 0.35),
+                    blurRadius: 14,
+                  ),
+                ],
+              ),
+              child: ClipOval(
+                child: Image.asset('assets/icon_512.png', fit: BoxFit.cover),
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -40,17 +64,18 @@ class HomeScreen extends StatelessWidget {
                     _greeting(s),
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 27,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 23,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: -0.4,
                     ),
                   ),
-                  const SizedBox(height: 3),
                   Text(
                     s.t('greeting_sub'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.62),
-                      fontSize: 13,
+                      color: Colors.white.withValues(alpha: 0.60),
+                      fontSize: 12,
                     ),
                   ),
                 ],
@@ -61,9 +86,9 @@ class HomeScreen extends StatelessWidget {
             GlassCard(
               borderRadius: 18,
               blurSigma: 18,
-              fillOpacity: 0.12,
-              borderOpacity: 0.22,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              fillOpacity: 0.14,
+              borderOpacity: 0.24,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
               onTap: c.toggleLanguage,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -86,25 +111,26 @@ class HomeScreen extends StatelessWidget {
 
         const SizedBox(height: 18),
 
-        // Audio Permission Banner on Android if not yet granted
-        if (c.isAndroidDevice && !c.hasAudioPermission) ...[
+        // Dual Audio + Notification Setup Banner on Android (HyperOS 3+ ready!)
+        if (c.isAndroidDevice && (!c.hasAudioPermission || !c.hasNotificationPermission)) ...[
           GlassCard(
-            borderRadius: 22,
-            blurSigma: 20,
+            borderRadius: 24,
+            blurSigma: 22,
             tintColor: const Color(0xFF47E1FF),
             fillOpacity: 0.16,
             borderOpacity: 0.30,
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.folder_open_rounded, color: Color(0xFF8BEFFF), size: 22),
+                    const Icon(Icons.notifications_active_rounded,
+                        color: Color(0xFF8BEFFF), size: 22),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        s.t('grant_perm_title'),
+                        s.t('perm_banner_title'),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 14.5,
@@ -116,32 +142,38 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  s.t('grant_perm_sub'),
+                  s.t('perm_banner_sub'),
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.72),
+                    color: Colors.white.withValues(alpha: 0.74),
                     fontSize: 11.8,
                     height: 1.4,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Row(
                   children: [
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: const Color(0xFF0A0A12),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      onPressed: () => c.runDeviceScan(),
-                      child: Text(
-                        s.t('grant_access'),
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    IosPressScale(
+                      pressedScale: 0.92,
+                      onTap: () => c.requestAllPermissions(),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8.5),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Text(
+                          s.t('allow_all'),
+                          style: const TextStyle(
+                            color: Color(0xFF0A0A12),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     TextButton(
-                      onPressed: c.openAppSettings,
+                      onPressed: c.openNotificationSettings,
                       child: Text(
                         s.t('open_settings'),
                         style: const TextStyle(color: Color(0xFF9BE6FF), fontSize: 12),

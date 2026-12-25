@@ -311,6 +311,16 @@ class SmartGuardScreen extends StatelessWidget {
                 max: 1.0,
                 onChanged: c.setAmbientIntensity,
               ),
+              _Hairline(),
+              _IosSliderTile(
+                icon: Icons.bubble_chart_rounded,
+                iconBg: const Color(0xFF30D158),
+                label: s.t('jelly_mode'),
+                value: c.jellyIntensity,
+                min: 0.0,
+                max: 1.0,
+                onChanged: c.setJellyIntensity,
+              ),
             ],
           ),
         ),
@@ -562,22 +572,76 @@ class SmartGuardScreen extends StatelessWidget {
                 icon: Icons.info_outline_rounded,
                 iconBg: const Color(0xFF8E8E93),
                 label: s.t('scan_info_title'),
-                trailingText: 'v1.3.0',
+                trailingText: 'v2.0.0',
                 isFa: isFa,
                 onTap: () => _openScanDetailsSheet(context),
               ),
             ],
           ),
         ),
+
+        const SizedBox(height: 24),
+
+        // SECTION 4: Xiaomi HyperOS 3+ & System Permissions
+        _SectionLabel(label: s.t('sec_hyperos')),
+        GlassCard(
+          borderRadius: 26,
+          blurSigma: c.glassBlurSigma,
+          fillOpacity: 0.095,
+          borderOpacity: 0.18,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            children: [
+              _IosActionTile(
+                icon: Icons.notifications_active_rounded,
+                iconBg: c.hasNotificationPermission
+                    ? const Color(0xFF30D158)
+                    : const Color(0xFFFF453A),
+                label: s.t('notif_perm_label'),
+                trailingText: s.t(c.hasNotificationPermission ? 'notif_granted' : 'notif_denied'),
+                isFa: isFa,
+                onTap: c.requestNotificationPermission,
+              ),
+              _Hairline(),
+              _IosActionTile(
+                icon: Icons.folder_copy_rounded,
+                iconBg: c.hasAudioPermission
+                    ? const Color(0xFF30D158)
+                    : const Color(0xFFFF9F0A),
+                label: s.t('audio_perm_label'),
+                trailingText: s.t(c.hasAudioPermission ? 'notif_granted' : 'notif_denied'),
+                isFa: isFa,
+                onTap: () => c.requestAllPermissions(),
+              ),
+              _Hairline(),
+              _IosActionTile(
+                icon: Icons.tune_rounded,
+                iconBg: const Color(0xFF5E5CE6),
+                label: s.t('hyperos_notif_settings'),
+                isFa: isFa,
+                onTap: c.openNotificationSettings,
+              ),
+              _Hairline(),
+              _IosActionTile(
+                icon: Icons.battery_charging_full_rounded,
+                iconBg: const Color(0xFF64D2FF),
+                label: s.t('hyperos_battery'),
+                isFa: isFa,
+                onTap: c.openBatterySettings,
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 12),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Text(
-            s.t('auto_clean_note'),
+            s.t('hyperos_tip'),
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.44),
+              color: Colors.white.withValues(alpha: 0.48),
               fontSize: 11,
+              height: 1.45,
             ),
           ),
         ),

@@ -11,11 +11,11 @@
 </p>
 
 <p>
-  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/latest">
+  <a href="https://github.com/rs-pouria/sona-music/releases/latest">
     <img src="https://img.shields.io/badge/دانلود_APK-v3.1.1-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona APK" />
   </a>
-  <a href="https://github.com/poryarastegar813-boop/sona-music/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/poryarastegar813-boop/sona-music/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" />
+  <a href="https://github.com/rs-pouria/sona-music/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/rs-pouria/sona-music/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-B69CFF?style=for-the-badge" alt="MIT License" />
@@ -228,10 +228,10 @@ sona-music/
 
 ### دریافت فایل نصبی و تأیید اصالت
 
-آخرین نسخه‌ی امضاشده (**APK Signature Scheme v2**) همیشه از صفحه‌ی **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/latest)** در دسترس است:
+آخرین نسخه‌ی امضاشده (**APK Signature Scheme v2**) همیشه از صفحه‌ی **[Releases](https://github.com/rs-pouria/sona-music/releases/latest)** در دسترس است:
 
-- فایل نصبی: **[`Sona-v3.1.1-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.1/Sona-v3.1.1-signed.apk)**
-- چک‌سام رسمی: **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.1/SHA256SUMS.txt)**
+- فایل نصبی: **[`Sona-v3.1.1-signed.apk`](https://github.com/rs-pouria/sona-music/releases/download/v3.1.1/Sona-v3.1.1-signed.apk)**
+- چک‌سام رسمی: **[`SHA256SUMS.txt`](https://github.com/rs-pouria/sona-music/releases/download/v3.1.1/SHA256SUMS.txt)**
 
 ```text
 120817fa530cce4db227d60c0934cb4800853cde1208f1883552f1c989068d83  Sona-v3.1.1-signed.apk
@@ -244,7 +244,7 @@ sha256sum -c SHA256SUMS.txt
 ### ساخت از روی سورس‌کد و مجوزها
 
 ```bash
-git clone https://github.com/poryarastegar813-boop/sona-music.git
+git clone https://github.com/rs-pouria/sona-music.git
 cd sona-music
 flutter pub get
 flutter analyze --no-fatal-infos
@@ -265,7 +265,7 @@ flutter build apk --release
 <div align="center">
 
 <p>
-  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/latest">آخرین نسخه</a> ·
+  <a href="https://github.com/rs-pouria/sona-music/releases/latest">آخرین نسخه</a> ·
   <a href="CHANGELOG.md">تاریخچه‌ی تغییرات</a> ·
   <a href="CONTRIBUTING.md">راهنمای مشارکت</a> ·
   <a href="SECURITY.md">سیاست امنیت</a> ·

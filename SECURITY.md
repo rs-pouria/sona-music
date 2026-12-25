@@ -2,7 +2,7 @@
 
 ## اصالت فایل‌های انتشار (APK Verification)
 
-تمام فایل‌های رسمی `APK` تنها در صفحه‌ی **[GitHub Releases](https://github.com/poryarastegar813-boop/sona-music/releases)** منتشر می‌شوند و همراه با چک‌سام `SHA256SUMS.txt` هستند.
+تمام فایل‌های رسمی `APK` تنها در صفحه‌ی **[GitHub Releases](https://github.com/rs-pouria/sona-music/releases)** منتشر می‌شوند و همراه با چک‌سام `SHA256SUMS.txt` هستند.
 
 برای تأیید سلامت و اصالت فایل دانلودشده:
 

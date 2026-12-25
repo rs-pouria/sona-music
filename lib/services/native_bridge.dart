@@ -3,8 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 class NativeAudioBridge {
-  static const MethodChannel _method = MethodChannel('com.auraglass.music/engine');
-  static const EventChannel _events = EventChannel('com.auraglass.music/events');
+  static const MethodChannel _method = MethodChannel('com.sona.music/engine');
+  static const EventChannel _events = EventChannel('com.sona.music/events');
 
   bool get isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 

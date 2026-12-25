@@ -1,0 +1,34 @@
+name: گزارش باگ | Bug Report
+description: گزارش مشکل یا باگ در اپلیکیشن سُنا
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: شرح مشکل
+      description: مشکل دقیقاً چیست و چگونه رخ می‌دهد؟
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: نسخه سُنا
+      placeholder: v2.0.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: مدل گوشی و نسخه اندروید / HyperOS
+      placeholder: Xiaomi 15 — HyperOS 3 / Android 16
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: مراحل بازتولید
+      placeholder: |
+        1. وارد برنامه شدم...
+        2. روی ... زدم...
+        3. خطا رخ داد.

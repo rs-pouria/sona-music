@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:auraglass_music/main.dart';
-import 'package:auraglass_music/models/music_models.dart';
-import 'package:auraglass_music/state/app_controller.dart';
+import 'package:sona_music/main.dart';
+import 'package:sona_music/models/music_models.dart';
+import 'package:sona_music/state/app_controller.dart';
 
 void main() {
-  testWidgets('AuraGlass launches in Persian RTL and switches to English LTR', (tester) async {
+  testWidgets('Sona launches in Persian RTL and switches to English LTR', (tester) async {
     final controller = AppController();
-    await tester.pumpWidget(AuraGlassApp(externalController: controller));
+    await tester.pumpWidget(SonaApp(externalController: controller));
     await tester.pump(const Duration(milliseconds: 200));
 
     // Starts on Now Playing in Persian

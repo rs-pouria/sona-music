@@ -1,0 +1,39 @@
+# تاریخچه‌ی تغییرات | Changelog
+
+تمام تغییرات مهم **سُنا (`Sona`)** در این فایل مستند شده‌اند.
+
+---
+
+## [v2.0.0] — 2026-12-25
+### Semi-Jelly Liquid Glass & Xiaomi HyperOS 3+ Edition
+- **بازطراحی کامل `GlassCard` و `FloatingGlassMiniPlayer`**: حذف کامل سایه‌های تیره و عمودی، افزودن بازتاب نوری لبه‌ی بالا (`Curved Specular Catchlight`) و حاشیه‌ی شکست نور دو‌لایه (`Dual-Edge Refraction Rim`).
+- **فیزیک نیمه‌ژله‌ای (`Squish & Stretch`)**: انیمیشن الاستیک غیرهمسان روی دکمه‌ها و کارت‌ها با اسلایدر **حالت نیمه ژله‌ای** در تنظیمات.
+- **داک شناور `Morphing Jelly`**: حباب شیشه‌ای لغزان با تراز دقیق مرکزی روی تمام ۵ تب در فارسی (RTL) و انگلیسی (LTR).
+- **سرویس واقعی پس‌زمینه (`SonaPlaybackService`)**: اجرا با `foregroundServiceType="mediaPlayback"` ویژه **شیائومی HyperOS 3+** (جزیره‌ی پویا، کنترل‌سنتر و لاک‌اسکرین) و اندروید ۱۳ تا ۱۷.
+- **آیکون تک‌رنگ نوار وضعیت (`ic_sona_stat.xml`)** و درخواست هم‌زمان مجوز **موسیقی + اعلان (`POST_NOTIFICATIONS`)** در بدو ورود.
+- **شفاف‌سازی پخش‌کننده، خانه، کتابخانه و تنظیمات**: برچسب `در حال پخش از کتابخانه`، نوار پیشرفت افقی شیشه‌ای، کپسول ۴ دکمه‌ای، نقاط فعال زیر Shuffle/Repeat، تب‌های محو `ShaderMask` و بخش اختصاصی HyperOS 3+.
+
+## [v1.3.0] — 2026-12-25
+### Liquid Glass UX Polish
+- پس‌زمینه‌ی زنده (`Living Aurora`) هماهنگ با وضعیت پخش.
+- استخراج واقعی رنگ غالب کاورها در Kotlin با امتیازدهی HSV.
+- اسکرول خودکار مرکزی متن آهنگ با محوشدگی نرم بالا/پایین (`ShaderMask`).
+- ژست کشیدن برای بستن (`Drag-to-Dismiss`)، ژست‌های Swipe کتابخانه، صف پخش قابل مرتب‌سازی (`ReorderableListView`) و تایمر خواب (`Sleep Timer`).
+- ارقام هم‌عرض (`FontFeature.tabularFigures()`) و انتقال نرم `Scale + Fade` بین تب‌ها.
+
+## [v1.2.0] — 2026-12-25
+### iOS Settings, MediaSession & Monochrome Icon
+- ارتقای نوتیفیکیشن به `MediaSession` واقعی با کاور ۵۱۲px و نوار پیشرفت زنده.
+- بازطراحی کامل تنظیمات با استایل `iOS Inset Grouped Glass` و سوییچ‌های فنری.
+- حذف نوار اسکن تکراری از رابط اصلی (نگهداری محافظت بی‌صدای پس‌زمینه).
+- طراحی و اعمال **آیکون مینیمال سیاه‌وسفید سُنا** در کل پروژه.
+
+## [v1.1.1] — 2026-12-25
+### Complete Local Music Discovery Overhaul
+- اسکن چندحجمی `MediaStore.Audio.Media` + `MediaStore.Files` + پیمایش مستقیم پوشه‌های `Music`، `Download`، `Telegram`، `WhatsApp Audio`، `SHAREit` و `Zapya`.
+- استخراج ناهم‌زمان تگ و کاور در پس‌زمینه و درخواست خودکار مجوز صدا.
+
+## [v1.1.0] — 2026-12-25
+### First Signed Sona Release
+- ریبرند کامل به **Sona (`سُنا`)** با شناسه‌ی `com.sona.music`.
+- افزودن ویجت شیشه‌ای صفحه اصلی (`AppWidget 4×1`)، دریافت آنلاین متن آهنگ از **LRCLIB** و انتشار APK امضاشده با `SHA256SUMS.txt`.

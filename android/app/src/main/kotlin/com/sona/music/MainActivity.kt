@@ -52,8 +52,8 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     companion object {
-        private const val METHOD_CHANNEL = "com.auraglass.music/engine"
-        private const val EVENT_CHANNEL = "com.auraglass.music/events"
+        private const val METHOD_CHANNEL = "com.sona.music/engine"
+        private const val EVENT_CHANNEL = "com.sona.music/events"
         private const val REQ_AUDIO_PERMISSION = 4102
         private const val REQ_STARTUP_PERMISSIONS = 4103
         private const val REQ_NOTIF_PERMISSION = 4104

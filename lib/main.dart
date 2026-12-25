@@ -19,19 +19,19 @@ void main() {
     systemNavigationBarColor: Colors.transparent,
     systemNavigationBarIconBrightness: Brightness.light,
   ));
-  runApp(const AuraGlassApp());
+  runApp(const SonaApp());
 }
 
-class AuraGlassApp extends StatefulWidget {
+class SonaApp extends StatefulWidget {
   final AppController? externalController;
 
-  const AuraGlassApp({super.key, this.externalController});
+  const SonaApp({super.key, this.externalController});
 
   @override
-  State<AuraGlassApp> createState() => _AuraGlassAppState();
+  State<SonaApp> createState() => _SonaAppState();
 }
 
-class _AuraGlassAppState extends State<AuraGlassApp> {
+class _SonaAppState extends State<SonaApp> {
   late final AppController _controller;
   bool _ownsController = false;
 
@@ -109,23 +109,23 @@ class _AuraGlassAppState extends State<AuraGlassApp> {
               secondary: Color(0xFFB36CFF),
             ),
           ),
-          home: AuraGlassShell(controller: _controller),
+          home: SonaShell(controller: _controller),
         );
       },
     );
   }
 }
 
-class AuraGlassShell extends StatefulWidget {
+class SonaShell extends StatefulWidget {
   final AppController controller;
 
-  const AuraGlassShell({super.key, required this.controller});
+  const SonaShell({super.key, required this.controller});
 
   @override
-  State<AuraGlassShell> createState() => _AuraGlassShellState();
+  State<SonaShell> createState() => _SonaShellState();
 }
 
-class _AuraGlassShellState extends State<AuraGlassShell> {
+class _SonaShellState extends State<SonaShell> {
   bool _precached = false;
 
   @override

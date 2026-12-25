@@ -1,0 +1,17 @@
+name: پیشنهاد قابلیت | Feature Request
+description: پیشنهاد ایده یا قابلیت جدید برای سُنا
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: توضیح پیشنهاد
+      description: دوست دارید چه قابلیت یا بهبود بصری به سُنا اضافه شود؟
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: چرا این قابلیت مفید است؟
+      placeholder: تجربه کاربری را بهتر می‌کند چون...

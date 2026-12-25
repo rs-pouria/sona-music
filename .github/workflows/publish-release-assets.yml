@@ -1,0 +1,35 @@
+name: Publish Release Assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach assets to"
+        required: true
+        default: "v1.1.0"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/publish-release-assets.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  attach-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout apk-releases branch
+        uses: actions/checkout@v4
+        with:
+          ref: apk-releases
+
+      - name: Upload APK and SHA256SUMS.txt to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || 'v1.1.0' }}
+        run: |
+          ls -lh Sona-v1.1.0-signed.apk SHA256SUMS.txt
+          gh release upload "$TAG" Sona-v1.1.0-signed.apk SHA256SUMS.txt --clobber
+          gh release view "$TAG" --json tagName,assets

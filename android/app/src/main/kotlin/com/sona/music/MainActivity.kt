@@ -18,12 +18,15 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -51,6 +54,14 @@ class MainActivity : FlutterActivity() {
         private const val NOTIF_CHANNEL_ID = "sona_playback_channel"
         private const val NOTIF_ID = 7071
 
+        private val AUDIO_EXTENSIONS = setOf(
+            "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma", "amr", "m4b", "aiff", "alac"
+        )
+        private val EXCLUDED_PATH_KEYWORDS = listOf(
+            "/ringtones/", "/notifications/", "/alarms/", "/android/data/",
+            "/call_rec", "/callrecording", "/voice_notes/", "/audiobooks/system"
+        )
+
         @Volatile
         private var instance: MainActivity? = null
 
@@ -66,10 +77,12 @@ class MainActivity : FlutterActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val coverExecutor = Executors.newSingleThreadExecutor()
 
     private var eventSink: EventChannel.EventSink? = null
     private var pendingPermResult: MethodChannel.Result? = null
     private var mediaObserver: ContentObserver? = null
+    private var mediaChangeDebouncer: Runnable? = null
 
     private var mediaPlayer: MediaPlayer? = null
     private var currentSourceKey: String? = null
@@ -134,7 +147,20 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "hasAudioPermission" -> result.success(hasAudioPermission())
                     "requestAudioPermission" -> requestAudioPermission(result)
+                    "openAppSettings" -> {
+                        try {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", packageName, null)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
                     "scanDeviceAudio" -> {
+                        val strictDupe = call.argument<Boolean>("strictDupe") ?: true
                         if (!hasAudioPermission()) {
                             result.success(
                                 mapOf(
@@ -142,12 +168,18 @@ class MainActivity : FlutterActivity() {
                                     "tracks" to emptyList<Map<String, Any?>>(),
                                     "blockedDuplicates" to emptyList<Map<String, Any?>>(),
                                     "extractedCovers" to 0,
+                                    "mediaStoreCount" to 0,
+                                    "filesQueryCount" to 0,
+                                    "directScanCount" to 0,
+                                    "volumeCount" to 0,
+                                    "androidSdk" to Build.VERSION.SDK_INT,
+                                    "errorMessage" to "Audio permission not granted",
                                     "scanTimestamp" to System.currentTimeMillis()
                                 )
                             )
                         } else {
                             ioExecutor.execute {
-                                val scan = performSmartDeviceScan()
+                                val scan = performSmartDeviceScan(strictDupe)
                                 mainHandler.post { result.success(scan) }
                             }
                         }
@@ -175,7 +207,7 @@ class MainActivity : FlutterActivity() {
                             }
                             mainHandler.removeCallbacks(progressRunnable)
                             result.success(true)
-                        } catch (e: Exception) {
+                        } catch (_: Exception) {
                             result.success(false)
                         }
                     }
@@ -187,7 +219,7 @@ class MainActivity : FlutterActivity() {
                                 startProgressTicker()
                             }
                             result.success(true)
-                        } catch (e: Exception) {
+                        } catch (_: Exception) {
                             result.success(false)
                         }
                     }
@@ -196,7 +228,7 @@ class MainActivity : FlutterActivity() {
                         try {
                             mediaPlayer?.seekTo(posMs.coerceAtLeast(0))
                             result.success(true)
-                        } catch (e: Exception) {
+                        } catch (_: Exception) {
                             result.success(false)
                         }
                     }
@@ -366,12 +398,9 @@ class MainActivity : FlutterActivity() {
             if (coverBmp != null) {
                 builder.setLargeIcon(coverBmp)
             }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                builder.setStyle(
-                    Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2)
-                )
-            }
+            builder.setStyle(
+                Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2)
+            )
 
             notificationManager?.notify(NOTIF_ID, builder.build())
         } catch (_: Exception) {
@@ -387,7 +416,7 @@ class MainActivity : FlutterActivity() {
                 connectTimeout = 7000
                 readTimeout = 7000
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "SonaMusicPlayer/1.1.0")
+                setRequestProperty("User-Agent", "SonaMusicPlayer/1.1.1")
             }
             val code = conn.responseCode
             if (code !in 200..299) {
@@ -456,13 +485,17 @@ class MainActivity : FlutterActivity() {
         mediaObserver = object : ContentObserver(mainHandler) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
-                emitEvent(
-                    mapOf(
-                        "type" to "media_changed",
-                        "uri" to (uri?.toString() ?: ""),
-                        "timestamp" to System.currentTimeMillis()
+                mediaChangeDebouncer?.let { mainHandler.removeCallbacks(it) }
+                mediaChangeDebouncer = Runnable {
+                    emitEvent(
+                        mapOf(
+                            "type" to "media_changed",
+                            "uri" to (uri?.toString() ?: ""),
+                            "timestamp" to System.currentTimeMillis()
+                        )
                     )
-                )
+                }
+                mainHandler.postDelayed(mediaChangeDebouncer!!, 1500L)
             }
         }
         try {
@@ -475,167 +508,388 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun performSmartDeviceScan(): Map<String, Any?> {
-        val tracks = mutableListOf<Map<String, Any?>>()
-        val blockedDuplicates = mutableListOf<Map<String, Any?>>()
-        val seenHashes = mutableMapOf<String, String>()
-        val seenSignatures = mutableMapOf<String, String>()
-        var extractedCovers = 0
+    private data class CandidateAudio(
+        val idKey: String,
+        val contentUri: String,
+        val filePath: String?,
+        val displayName: String,
+        val title: String,
+        val artist: String,
+        val album: String,
+        val albumId: Long,
+        val durationMs: Long,
+        val sizeBytes: Long,
+        val dateAddedSec: Long,
+        val mimeType: String,
+        val source: String
+    )
+
+    /**
+     * Ultra-fast two-phase multi-volume scanner:
+     * 1) Scans ALL MediaStore.Audio.Media volumes (internal + SD cards) WITHOUT strict IS_MUSIC filter.
+     * 2) Scans MediaStore.Files for audio extensions missed by MediaStore audio indexing (Telegram, Chrome, OPUS, M4A, FLAC).
+     * 3) Walks common music/download/Telegram folders directly and triggers MediaScannerConnection on newly found files.
+     * 4) Enriches embedded album art & genre asynchronously in background so UI populates in < 1 second!
+     */
+    private fun performSmartDeviceScan(strictDupe: Boolean): Map<String, Any?> {
+        val candidates = LinkedHashMap<String, CandidateAudio>()
+        val seenPaths = HashSet<String>()
+        var mediaStoreCount = 0
+        var filesQueryCount = 0
+        var directScanCount = 0
+        var volumeCount = 1
+        var errorMessage: String? = null
 
         val coversDir = File(filesDir, "covers").apply { mkdirs() }
-        val projection = arrayOf(
+
+        // --- SOURCE A: All MediaStore.Audio.Media volumes (internal + SD cards) ---
+        val audioUris = mutableListOf<Uri>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val volumes = MediaStore.getExternalVolumeNames(this)
+                volumeCount = volumes.size.coerceAtLeast(1)
+                for (vol in volumes) {
+                    audioUris.add(MediaStore.Audio.Media.getContentUri(vol))
+                }
+            } catch (_: Exception) {
+                audioUris.add(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
+            }
+        } else {
+            audioUris.add(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
+        }
+
+        val audioProjection = mutableListOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DISPLAY_NAME,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATE_ADDED,
-            MediaStore.Audio.Media.MIME_TYPE
-        )
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 15000"
-        val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+            MediaStore.Audio.Media.MIME_TYPE,
+            MediaStore.Audio.Media.IS_RINGTONE,
+            MediaStore.Audio.Media.IS_ALARM,
+            MediaStore.Audio.Media.IS_NOTIFICATION
+        ).apply {
+            add(MediaStore.Audio.Media.DATA)
+        }.toTypedArray()
 
+        for (uri in audioUris) {
+            try {
+                contentResolver.query(
+                    uri,
+                    audioProjection,
+                    null,
+                    null,
+                    "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
+                    val titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
+                    val artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+                    val albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+                    val albumIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
+                    val durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
+                    val nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
+                    val sizeCol = cursor.getColumnIndex(MediaStore.Audio.Media.SIZE)
+                    val addedCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
+                    val mimeCol = cursor.getColumnIndex(MediaStore.Audio.Media.MIME_TYPE)
+                    val ringCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_RINGTONE)
+                    val alarmCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_ALARM)
+                    val notifCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_NOTIFICATION)
+                    val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+
+                    while (cursor.moveToNext()) {
+                        if (idCol < 0) continue
+                        val isRing = if (ringCol >= 0) cursor.getInt(ringCol) != 0 else false
+                        val isAlarm = if (alarmCol >= 0) cursor.getInt(alarmCol) != 0 else false
+                        val isNotif = if (notifCol >= 0) cursor.getInt(notifCol) != 0 else false
+                        if (isRing || isAlarm || isNotif) continue
+
+                        val dataPath = if (dataCol >= 0) cursor.getString(dataCol) else null
+                        if (!dataPath.isNullOrBlank() && isExcludedPath(dataPath)) continue
+
+                        val durMs = if (durCol >= 0 && !cursor.isNull(durCol)) cursor.getLong(durCol).coerceAtLeast(0L) else 0L
+                        // Keep songs >= 5s OR unindexed duration (0) so we never drop valid files!
+                        if (durMs in 1..4999) continue
+
+                        val mediaId = cursor.getLong(idCol)
+                        val contentUri = ContentUris.withAppendedId(uri, mediaId).toString()
+                        val displayName = (if (nameCol >= 0) cursor.getString(nameCol) else null)?.trim()
+                            ?: dataPath?.substringAfterLast('/')
+                            ?: "Track_$mediaId.mp3"
+                        val sizeBytes = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
+                        val mimeType = (if (mimeCol >= 0) cursor.getString(mimeCol) else null)?.trim().orEmpty()
+
+                        if (sizeBytes in 1..16000) continue // skip tiny system clicks/beeps
+                        if (!isAudioFile(displayName, mimeType)) continue
+
+                        val pathKey = dataPath?.lowercase(Locale.ROOT) ?: contentUri
+                        if (!seenPaths.add(pathKey)) continue
+
+                        candidates[contentUri] = CandidateAudio(
+                            idKey = "local_$mediaId",
+                            contentUri = contentUri,
+                            filePath = dataPath,
+                            displayName = displayName,
+                            title = (if (titleCol >= 0) cursor.getString(titleCol) else null)?.trim().orEmpty(),
+                            artist = (if (artistCol >= 0) cursor.getString(artistCol) else null)?.trim().orEmpty(),
+                            album = (if (albumCol >= 0) cursor.getString(albumCol) else null)?.trim().orEmpty(),
+                            albumId = if (albumIdCol >= 0 && !cursor.isNull(albumIdCol)) cursor.getLong(albumIdCol) else -1L,
+                            durationMs = durMs,
+                            sizeBytes = sizeBytes,
+                            dateAddedSec = if (addedCol >= 0 && !cursor.isNull(addedCol)) cursor.getLong(addedCol) else (System.currentTimeMillis() / 1000L),
+                            mimeType = mimeType,
+                            source = "mediastore"
+                        )
+                        mediaStoreCount++
+                    }
+                }
+            } catch (e: Exception) {
+                errorMessage = e.message
+            }
+        }
+
+        // --- SOURCE B: MediaStore.Files sweep (catches Telegram / Download / OPUS / FLAC tagged as generic file) ---
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val filesUri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+                val filesProj = arrayOf(
+                    MediaStore.Files.FileColumns._ID,
+                    MediaStore.Files.FileColumns.DISPLAY_NAME,
+                    MediaStore.Files.FileColumns.MIME_TYPE,
+                    MediaStore.Files.FileColumns.SIZE,
+                    MediaStore.Files.FileColumns.DATE_ADDED,
+                    MediaStore.Files.FileColumns.DATA
+                )
+                contentResolver.query(
+                    filesUri,
+                    filesProj,
+                    "${MediaStore.Files.FileColumns.MIME_TYPE} LIKE 'audio/%' OR " +
+                        "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.mp3' OR " +
+                        "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.m4a' OR " +
+                        "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.flac' OR " +
+                        "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.wav' OR " +
+                        "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.ogg' OR " +
+                        "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.opus' OR " +
+                        "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.aac'",
+                    null,
+                    "${MediaStore.Files.FileColumns.DATE_ADDED} DESC"
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
+                    val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+                    val sizeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                    val addedCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_ADDED)
+                    val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+
+                    while (cursor.moveToNext()) {
+                        if (idCol < 0) continue
+                        val dataPath = if (dataCol >= 0) cursor.getString(dataCol) else null
+                        if (!dataPath.isNullOrBlank() && isExcludedPath(dataPath)) continue
+
+                        val displayName = (if (nameCol >= 0) cursor.getString(nameCol) else null)?.trim()
+                            ?: dataPath?.substringAfterLast('/')
+                            ?: continue
+                        val mimeType = (if (mimeCol >= 0) cursor.getString(mimeCol) else null)?.trim().orEmpty()
+                        val sizeBytes = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
+                        if (sizeBytes in 1..20000) continue
+                        if (!isAudioFile(displayName, mimeType)) continue
+
+                        val fileId = cursor.getLong(idCol)
+                        val contentUri = ContentUris.withAppendedId(filesUri, fileId).toString()
+                        val pathKey = dataPath?.lowercase(Locale.ROOT) ?: contentUri
+                        if (!seenPaths.add(pathKey)) continue
+
+                        candidates[contentUri] = CandidateAudio(
+                            idKey = "file_$fileId",
+                            contentUri = contentUri,
+                            filePath = dataPath,
+                            displayName = displayName,
+                            title = "",
+                            artist = "",
+                            album = "",
+                            albumId = -1L,
+                            durationMs = 0L,
+                            sizeBytes = sizeBytes,
+                            dateAddedSec = if (addedCol >= 0 && !cursor.isNull(addedCol)) cursor.getLong(addedCol) else (System.currentTimeMillis() / 1000L),
+                            mimeType = mimeType,
+                            source = "files"
+                        )
+                        filesQueryCount++
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        // --- SOURCE C: Direct Filesystem Scan across popular user folders (unindexed USB/Telegram/Download files) ---
+        val unindexedPaths = mutableListOf<String>()
         try {
-            contentResolver.query(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                selection,
-                null,
-                sortOrder
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-                val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
-                val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
-                val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
+            val root = Environment.getExternalStorageDirectory()
+            val folders = listOf(
+                File(root, "Music"),
+                File(root, "Download"),
+                File(root, "Downloads"),
+                File(root, "Audio"),
+                File(root, "Telegram"),
+                File(root, "Telegram/Telegram Audio"),
+                File(root, "Android/media/org.telegram.messenger/Telegram/Telegram Audio"),
+                File(root, "WhatsApp/Media/WhatsApp Audio"),
+                File(root, "Podcasts"),
+                File(root, "SHAREit/audios"),
+                File(root, "Zapya/Audio"),
+                File(root, "Samsung/Music")
+            )
+            for (folder in folders) {
+                if (!folder.exists() || !folder.canRead()) continue
+                walkAudioFolder(folder, 0, 4) { file ->
+                    val path = file.absolutePath
+                    if (isExcludedPath(path)) return@walkAudioFolder
+                    val pathKey = path.lowercase(Locale.ROOT)
+                    if (!seenPaths.add(pathKey)) return@walkAudioFolder
+                    if (file.length() < 20000L) return@walkAudioFolder
 
-                while (cursor.moveToNext()) {
-                    val mediaId = cursor.getLong(idCol)
-                    val contentUri = ContentUris.withAppendedId(
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        mediaId
+                    val idKey = "disk_${pathKey.hashCode().toUInt()}"
+                    candidates[path] = CandidateAudio(
+                        idKey = idKey,
+                        contentUri = path,
+                        filePath = path,
+                        displayName = file.name,
+                        title = "",
+                        artist = "",
+                        album = file.parentFile?.name ?: "Downloads",
+                        albumId = -1L,
+                        durationMs = 0L,
+                        sizeBytes = file.length(),
+                        dateAddedSec = file.lastModified() / 1000L,
+                        mimeType = "",
+                        source = "disk"
                     )
-                    var title = cursor.getString(titleCol)?.trim().orEmpty()
-                    var artist = cursor.getString(artistCol)?.trim().orEmpty()
-                    var album = cursor.getString(albumCol)?.trim().orEmpty()
-                    val durationMs = cursor.getLong(durCol).coerceAtLeast(0L)
-                    val displayName = cursor.getString(nameCol)?.trim().orEmpty()
-                    val sizeBytes = cursor.getLong(sizeCol).coerceAtLeast(0L)
-                    val dateAddedSec = cursor.getLong(addedCol).coerceAtLeast(0L)
-                    val mimeType = cursor.getString(mimeCol)?.trim().orEmpty()
-
-                    var genre = ""
-                    var bitrateKbps = 0
-                    var coverPath: String? = null
-
-                    val retriever = MediaMetadataRetriever()
-                    try {
-                        retriever.setDataSource(this, contentUri)
-                        if (title.isBlank() || title.equals("<unknown>", ignoreCase = true)) {
-                            title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim().orEmpty()
-                        }
-                        if (artist.isBlank() || artist.equals("<unknown>", ignoreCase = true)) {
-                            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim().orEmpty()
-                        }
-                        if (album.isBlank() || album.equals("<unknown>", ignoreCase = true)) {
-                            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.trim().orEmpty()
-                        }
-                        genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)?.trim().orEmpty()
-                        bitrateKbps = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0) / 1000
-
-                        val artBytes = retriever.embeddedPicture
-                        if (artBytes != null && artBytes.isNotEmpty()) {
-                            val artFile = File(coversDir, "cover_$mediaId.jpg")
-                            if (!artFile.exists()) {
-                                FileOutputStream(artFile).use { it.write(artBytes) }
-                            }
-                            coverPath = artFile.absolutePath
-                            extractedCovers += 1
-                        }
-                    } catch (_: Exception) {
-                    } finally {
-                        try {
-                            retriever.release()
-                        } catch (_: Exception) {
-                        }
-                    }
-
-                    val parsed = parseFilename(displayName)
-                    if (title.isBlank() || title.equals("<unknown>", ignoreCase = true)) {
-                        title = parsed.second
-                    }
-                    if (artist.isBlank() || artist.equals("<unknown>", ignoreCase = true)) {
-                        artist = parsed.first
-                    }
-                    if (album.isBlank() || album.equals("<unknown>", ignoreCase = true)) {
-                        album = "Single"
-                    }
-                    if (genre.isBlank()) {
-                        genre = inferGenre(artist, title, displayName)
-                    }
-
-                    val contentHash = computePartialSha256(contentUri, sizeBytes)
-                    val signature = buildCanonicalSignature(title, artist, durationMs)
-
-                    val hashMatch = if (contentHash.isNotEmpty()) seenHashes[contentHash] else null
-                    val sigMatch = seenSignatures[signature]
-                    if (hashMatch != null || sigMatch != null) {
-                        blockedDuplicates.add(
-                            mapOf(
-                                "id" to "dup_$mediaId",
-                                "title" to title,
-                                "artist" to artist,
-                                "reasonKey" to if (hashMatch != null) "hash_match" else "meta_match",
-                                "matchedTitle" to (hashMatch ?: sigMatch ?: title),
-                                "fingerprint" to (contentHash.ifEmpty { signature }).take(12).uppercase(Locale.US),
-                                "detectedAtMs" to System.currentTimeMillis()
-                            )
-                        )
-                        continue
-                    }
-
-                    if (contentHash.isNotEmpty()) seenHashes[contentHash] = title
-                    seenSignatures[signature] = title
-
-                    val formatBadge = when {
-                        mimeType.contains("flac", true) || displayName.endsWith(".flac", true) -> "FLAC"
-                        mimeType.contains("wav", true) || displayName.endsWith(".wav", true) -> "WAV"
-                        mimeType.contains("ogg", true) || mimeType.contains("opus", true) -> "OPUS"
-                        mimeType.contains("mp4", true) || displayName.endsWith(".m4a", true) -> "AAC"
-                        else -> "MP3"
-                    }
-                    val quality = if (formatBadge == "FLAC" || formatBadge == "WAV" || bitrateKbps >= 320) {
-                        "$formatBadge · ${if (bitrateKbps > 0) "${bitrateKbps}k" else "Hi-Res"}"
-                    } else {
-                        "$formatBadge · ${if (bitrateKbps > 0) "${bitrateKbps}k" else "HQ"}"
-                    }
-
-                    tracks.add(
-                        mapOf(
-                            "id" to "local_$mediaId",
-                            "title" to title,
-                            "artist" to artist,
-                            "album" to album,
-                            "genre" to genre,
-                            "durationMs" to durationMs,
-                            "contentUri" to contentUri.toString(),
-                            "coverFilePath" to coverPath,
-                            "addedAtMs" to (dateAddedSec * 1000L),
-                            "sizeBytes" to sizeBytes,
-                            "qualityBadge" to quality,
-                            "fingerprint" to (contentHash.ifEmpty { signature }).take(12).uppercase(Locale.US),
-                            "isLocal" to true
-                        )
-                    )
+                    unindexedPaths.add(path)
+                    directScanCount++
                 }
             }
         } catch (_: Exception) {
+        }
+
+        if (unindexedPaths.isNotEmpty()) {
+            try {
+                MediaScannerConnection.scanFile(
+                    this,
+                    unindexedPaths.take(150).toTypedArray(),
+                    null,
+                    null
+                )
+            } catch (_: Exception) {
+            }
+        }
+
+        // --- Build tracks + fast dedupe + instant album-art cache ---
+        val tracks = mutableListOf<Map<String, Any?>>()
+        val blockedDuplicates = mutableListOf<Map<String, Any?>>()
+        val seenHashes = mutableMapOf<String, String>()
+        val seenSignatures = mutableMapOf<String, String>()
+        val enrichmentQueue = mutableListOf<Triple<String, String, String?>>() // (idKey, contentUri, filePath)
+        var extractedCovers = 0
+
+        for (c in candidates.values) {
+            val parsed = parseFilename(c.displayName)
+            var title = cleanTag(c.title)
+            var artist = cleanTag(c.artist)
+            var album = cleanTag(c.album)
+            if (title.isBlank()) title = parsed.second
+            if (artist.isBlank()) artist = parsed.first
+            if (album.isBlank()) album = inferAlbumFromPath(c.filePath)
+            val genre = inferGenre(artist, title, c.displayName)
+
+            val contentHash = computeFastHash(c.contentUri, c.filePath, c.sizeBytes)
+            val signature = buildCanonicalSignature(title, artist, c.durationMs)
+            val meaningfulMeta = title.length >= 3 &&
+                !title.equals("unknown", true) &&
+                !title.equals("untitled", true) &&
+                !artist.equals("unknown artist", true) &&
+                c.durationMs >= 10000L
+
+            if (strictDupe) {
+                val hashMatch = if (contentHash.isNotEmpty()) seenHashes[contentHash] else null
+                val sigMatch = if (meaningfulMeta) seenSignatures[signature] else null
+                if (hashMatch != null || sigMatch != null) {
+                    blockedDuplicates.add(
+                        mapOf(
+                            "id" to "dup_${c.idKey}",
+                            "title" to title,
+                            "artist" to artist,
+                            "reasonKey" to if (hashMatch != null) "hash_match" else "meta_match",
+                            "matchedTitle" to (hashMatch ?: sigMatch ?: title),
+                            "fingerprint" to (contentHash.ifEmpty { signature }).take(12).uppercase(Locale.US),
+                            "detectedAtMs" to System.currentTimeMillis()
+                        )
+                    )
+                    continue
+                }
+            }
+
+            if (contentHash.isNotEmpty()) seenHashes[contentHash] = title
+            if (meaningfulMeta) seenSignatures[signature] = title
+
+            // Instant check for already-cached cover file
+            val cachedArtFile = File(coversDir, "${c.idKey}.jpg")
+            var coverPath: String? = if (cachedArtFile.exists() && cachedArtFile.length() > 500) {
+                extractedCovers++
+                cachedArtFile.absolutePath
+            } else {
+                null
+            }
+
+            if (coverPath == null || c.durationMs == 0L || c.artist.isBlank()) {
+                enrichmentQueue.add(Triple(c.idKey, c.contentUri, c.filePath))
+            }
+
+            val ext = c.displayName.substringAfterLast('.', "").uppercase(Locale.US)
+            val formatBadge = when {
+                c.mimeType.contains("flac", true) || ext == "FLAC" -> "FLAC"
+                c.mimeType.contains("wav", true) || ext == "WAV" -> "WAV"
+                c.mimeType.contains("ogg", true) || c.mimeType.contains("opus", true) || ext == "OPUS" || ext == "OGG" -> "OPUS"
+                c.mimeType.contains("mp4", true) || ext == "M4A" || ext == "AAC" -> "AAC"
+                else -> "MP3"
+            }
+
+            val quality = if (formatBadge == "FLAC" || formatBadge == "WAV") {
+                "$formatBadge · Hi-Res"
+            } else {
+                "$formatBadge · Local"
+            }
+
+            val fp = (contentHash.ifEmpty { "${c.idKey}_${c.sizeBytes}" }).take(12).uppercase(Locale.US)
+            tracks.add(
+                mapOf(
+                    "id" to c.idKey,
+                    "title" to title,
+                    "artist" to artist,
+                    "album" to album,
+                    "genre" to genre,
+                    "durationMs" to c.durationMs,
+                    "contentUri" to c.contentUri,
+                    "coverFilePath" to coverPath,
+                    "addedAtMs" to (c.dateAddedSec * 1000L),
+                    "sizeBytes" to c.sizeBytes,
+                    "qualityBadge" to quality,
+                    "fingerprint" to fp,
+                    "isLocal" to true
+                )
+            )
+        }
+
+        // Launch non-blocking Phase 2 metadata & embedded cover extraction (first 60 tracks per scan!)
+        if (enrichmentQueue.isNotEmpty()) {
+            val batch = enrichmentQueue.take(60)
+            coverExecutor.execute {
+                for ((idKey, uriStr, filePath) in batch) {
+                    enrichSingleTrack(coversDir, idKey, uriStr, filePath)
+                }
+            }
         }
 
         return mapOf(
@@ -643,14 +897,136 @@ class MainActivity : FlutterActivity() {
             "tracks" to tracks,
             "blockedDuplicates" to blockedDuplicates,
             "extractedCovers" to extractedCovers,
+            "mediaStoreCount" to mediaStoreCount,
+            "filesQueryCount" to filesQueryCount,
+            "directScanCount" to directScanCount,
+            "volumeCount" to volumeCount,
+            "androidSdk" to Build.VERSION.SDK_INT,
+            "errorMessage" to errorMessage,
             "scanTimestamp" to System.currentTimeMillis()
         )
+    }
+
+    private fun enrichSingleTrack(
+        coversDir: File,
+        idKey: String,
+        contentUriStr: String,
+        filePath: String?
+    ) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            if (!filePath.isNullOrBlank() && File(filePath).canRead()) {
+                retriever.setDataSource(filePath)
+            } else if (contentUriStr.startsWith("content://")) {
+                retriever.setDataSource(this, Uri.parse(contentUriStr))
+            } else {
+                retriever.setDataSource(contentUriStr)
+            }
+
+            val updates = mutableMapOf<String, Any?>(
+                "type" to "track_enriched",
+                "id" to idKey
+            )
+            var changed = false
+
+            val dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            if (dur > 0) {
+                updates["durationMs"] = dur
+                changed = true
+            }
+            val title = cleanTag(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE).orEmpty())
+            if (title.isNotBlank()) {
+                updates["title"] = title
+                changed = true
+            }
+            val artist = cleanTag(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST).orEmpty())
+            if (artist.isNotBlank()) {
+                updates["artist"] = artist
+                changed = true
+            }
+            val album = cleanTag(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).orEmpty())
+            if (album.isNotBlank()) {
+                updates["album"] = album
+                changed = true
+            }
+            val genre = cleanTag(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE).orEmpty())
+            if (genre.isNotBlank()) {
+                updates["genre"] = genre
+                changed = true
+            }
+
+            val artFile = File(coversDir, "$idKey.jpg")
+            if (!artFile.exists()) {
+                val artBytes = retriever.embeddedPicture
+                if (artBytes != null && artBytes.isNotEmpty()) {
+                    FileOutputStream(artFile).use { it.write(artBytes) }
+                    updates["coverFilePath"] = artFile.absolutePath
+                    changed = true
+                }
+            } else {
+                updates["coverFilePath"] = artFile.absolutePath
+            }
+
+            if (changed) {
+                emitEvent(updates)
+            }
+        } catch (_: Exception) {
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun walkAudioFolder(dir: File, depth: Int, maxDepth: Int, onFile: (File) -> Unit) {
+        if (depth > maxDepth) return
+        val items = try {
+            dir.listFiles()
+        } catch (_: Exception) {
+            null
+        } ?: return
+        for (f in items) {
+            if (f.name.startsWith(".")) continue
+            if (f.isDirectory) {
+                walkAudioFolder(f, depth + 1, maxDepth, onFile)
+            } else {
+                val ext = f.extension.lowercase(Locale.US)
+                if (ext in AUDIO_EXTENSIONS) {
+                    onFile(f)
+                }
+            }
+        }
+    }
+
+    private fun isAudioFile(displayName: String, mimeType: String): Boolean {
+        val ext = displayName.substringAfterLast('.', "").lowercase(Locale.US)
+        if (ext in AUDIO_EXTENSIONS) return true
+        return mimeType.startsWith("audio/", true)
+    }
+
+    private fun isExcludedPath(path: String): Boolean {
+        val low = path.lowercase(Locale.ROOT)
+        return EXCLUDED_PATH_KEYWORDS.any { low.contains(it) }
+    }
+
+    private fun cleanTag(raw: String): String {
+        val t = raw.trim()
+        if (t.equals("<unknown>", true) || t.equals("unknown", true)) return ""
+        return t
+    }
+
+    private fun inferAlbumFromPath(path: String?): String {
+        if (path.isNullOrBlank()) return "Single"
+        val parent = File(path).parentFile?.name?.trim().orEmpty()
+        return if (parent.isBlank() || parent.equals("0", true)) "Single" else parent
     }
 
     private fun parseFilename(displayName: String): Pair<String, String> {
         val base = displayName
             .substringBeforeLast('.')
-            .replace(Regex("\\s*\\((official|audio|video|lyrics|320|128|hq|hd).*?\\)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*\\((official|audio|video|lyrics|320|128|hq|hd|music).*?\\)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*\\[(official|audio|video|lyrics|320|128|hq|hd|music).*?]", RegexOption.IGNORE_CASE), "")
             .replace('_', ' ')
             .replace(Regex("\\s+"), " ")
             .trim()
@@ -689,15 +1065,22 @@ class MainActivity : FlutterActivity() {
         return "${normalizeText(artist)}|${normalizeText(title)}|$bucketSec"
     }
 
-    private fun computePartialSha256(uri: Uri, sizeBytes: Long): String {
+    private fun computeFastHash(uriStr: String, filePath: String?, sizeBytes: Long): String {
         return try {
             val md = MessageDigest.getInstance("SHA-256")
             md.update(sizeBytes.toString().toByteArray())
-            contentResolver.openInputStream(uri)?.use { stream ->
-                val buf = ByteArray(16 * 1024)
-                val read = stream.read(buf)
-                if (read > 0) md.update(buf, 0, read)
+            val stream = if (!filePath.isNullOrBlank() && File(filePath).canRead()) {
+                File(filePath).inputStream()
+            } else if (uriStr.startsWith("content://")) {
+                contentResolver.openInputStream(Uri.parse(uriStr))
+            } else {
+                null
             }
+            stream?.use { s ->
+                val buf = ByteArray(16 * 1024)
+                val read = s.read(buf)
+                if (read > 0) md.update(buf, 0, read)
+            } ?: return ""
             md.digest().joinToString("") { "%02x".format(it) }
         } catch (_: Exception) {
             ""
@@ -716,7 +1099,9 @@ class MainActivity : FlutterActivity() {
             requestAudioFocus()
             if (currentSourceKey == key && mediaPlayer != null) {
                 mediaPlayer?.let {
-                    if (startPosMs > 0) it.seekTo(startPosMs)
+                    if (startPosMs > 0 && kotlin.math.abs(it.currentPosition - startPosMs) > 1500) {
+                        it.seekTo(startPosMs)
+                    }
                     it.isLooping = looping
                     it.start()
                     startProgressTicker()
@@ -756,7 +1141,11 @@ class MainActivity : FlutterActivity() {
             }
 
             if (!contentUri.isNullOrBlank()) {
-                mp.setDataSource(this, Uri.parse(contentUri))
+                if (contentUri.startsWith("/")) {
+                    mp.setDataSource(contentUri)
+                } else {
+                    mp.setDataSource(this, Uri.parse(contentUri))
+                }
             } else if (!assetPath.isNullOrBlank()) {
                 val afd = assets.openFd("flutter_assets/$assetPath")
                 mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
@@ -832,6 +1221,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         if (instance === this) instance = null
         releasePlayer()
+        mediaChangeDebouncer?.let { mainHandler.removeCallbacks(it) }
         notificationManager?.cancel(NOTIF_ID)
         mediaObserver?.let {
             try {
@@ -840,6 +1230,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         ioExecutor.shutdownNow()
+        coverExecutor.shutdownNow()
         super.onDestroy()
     }
 }

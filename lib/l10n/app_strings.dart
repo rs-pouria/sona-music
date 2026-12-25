@@ -141,6 +141,14 @@ class AppStrings {
     'no_results': 'No matching tracks found',
     'quality_label': 'Hi-Res Lossless Engine',
     'now_playing': 'Now Playing',
+    'grant_perm_title': 'Unlock Your Device Music',
+    'grant_perm_sub': 'Allow audio access so Sona finds all songs across Music, Downloads, Telegram & SD card',
+    'grant_access': 'Grant Access',
+    'open_settings': 'App Settings',
+    'show_demo_tracks': 'Show built-in demo tracks',
+    'found_local_toast': 'local songs found on your device',
+    'no_local_found_toast': 'No audio files found yet — check storage permission or folders',
+    'scan_sources': 'Scan Diagnostics',
   };
 
   static const Map<String, String> _fa = {
@@ -225,5 +233,13 @@ class AppStrings {
     'no_results': 'موردی مطابق جستجو پیدا نشد',
     'quality_label': 'موتور پخش باکیفیت Hi-Res',
     'now_playing': 'در حال پخش',
+    'grant_perm_title': 'دسترسی به آهنگ‌های گوشی',
+    'grant_perm_sub': 'مجوز صوت را بدهید تا سُنا تمام آهنگ‌های حافظه، دانلود، تلگرام و کارت SD را پیدا کند',
+    'grant_access': 'دادن دسترسی',
+    'open_settings': 'تنظیمات برنامه',
+    'show_demo_tracks': 'نمایش آهنگ‌های دمو داخلی',
+    'found_local_toast': 'آهنگ روی گوشی شما شناسایی و اضافه شد',
+    'no_local_found_toast': 'آهنگی پیدا نشد — مجوز دسترسی یا پوشه‌های دانلود/موزیک را بررسی کنید',
+    'scan_sources': 'جزئیات اسکن دستگاه',
   };
 }

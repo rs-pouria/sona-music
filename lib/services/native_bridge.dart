@@ -34,10 +34,21 @@ class NativeAudioBridge {
     }
   }
 
-  Future<Map<String, dynamic>?> scanDeviceAudio() async {
+  Future<bool> openAppSettings() async {
+    if (!isAndroid) return false;
+    try {
+      return await _method.invokeMethod<bool>('openAppSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> scanDeviceAudio({bool strictDupe = true}) async {
     if (!isAndroid) return null;
     try {
-      final res = await _method.invokeMethod<dynamic>('scanDeviceAudio');
+      final res = await _method.invokeMethod<dynamic>('scanDeviceAudio', {
+        'strictDupe': strictDupe,
+      });
       if (res is Map) return Map<String, dynamic>.from(res);
     } catch (_) {}
     return null;

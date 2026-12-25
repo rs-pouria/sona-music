@@ -35,6 +35,16 @@ class AppController extends ChangeNotifier {
 
   bool _isScanning = false;
   bool _hasAudioPermission = false;
+  bool _autoRequestedPermission = false;
+  bool _showDemoTracks = true;
+  bool _hasScannedOnce = false;
+  List<Track> _localTracks = [];
+  int _mediaStoreCount = 0;
+  int _filesQueryCount = 0;
+  int _directScanCount = 0;
+  int _volumeCount = 1;
+  int _androidSdk = 0;
+  String? _lastScanError;
   int _extractedCoversCount = 10;
   int _newAddedCount = 4;
   String _searchQuery = '';
@@ -69,6 +79,17 @@ class AppController extends ChangeNotifier {
 
   bool get isScanning => _isScanning;
   bool get hasAudioPermission => _hasAudioPermission;
+  bool get isAndroidDevice => _bridge.isAndroid;
+  bool get showDemoTracks => _showDemoTracks;
+  bool get hasLocalTracks => _localTracks.isNotEmpty;
+  int get localTracksCount => _localTracks.length;
+  int get mediaStoreCount => _mediaStoreCount;
+  int get filesQueryCount => _filesQueryCount;
+  int get directScanCount => _directScanCount;
+  int get volumeCount => _volumeCount;
+  int get androidSdk => _androidSdk;
+  String? get lastScanError => _lastScanError;
+  bool get hasScannedOnce => _hasScannedOnce;
   int get extractedCoversCount => _extractedCoversCount;
   int get newAddedCount => _newAddedCount;
   String get searchQuery => _searchQuery;
@@ -95,6 +116,34 @@ class AppController extends ChangeNotifier {
     return (_positionMs / dur).clamp(0.0, 1.0);
   }
 
+  void _rebuildActiveTracks({bool resetCurrentIfChanged = false}) {
+    final prevId = _tracks.isNotEmpty ? _tracks[currentIndex].id : null;
+    if (_localTracks.isNotEmpty) {
+      if (_showDemoTracks) {
+        _tracks = [..._localTracks, ...DemoLibrary.initialTracks()];
+      } else {
+        _tracks = [..._localTracks];
+      }
+    } else {
+      _tracks = DemoLibrary.initialTracks();
+    }
+    if (resetCurrentIfChanged && _localTracks.isNotEmpty) {
+      final stillLocal = _tracks.indexWhere((t) => t.id == prevId && t.isLocal);
+      if (stillLocal >= 0) {
+        _currentIndex = stillLocal;
+      } else {
+        _currentIndex = 0;
+        _positionMs = 0;
+        _isPlaying = false;
+      }
+    } else if (prevId != null) {
+      final idx = _tracks.indexWhere((t) => t.id == prevId);
+      _currentIndex = idx >= 0 ? idx : 0;
+    } else {
+      _currentIndex = 0;
+    }
+  }
+
   Future<void> init({
     bool autoStartPlaybackTimer = true,
     AppTab? initialTab,
@@ -119,6 +168,24 @@ class AppController extends ChangeNotifier {
     }
     unawaited(_syncSystemPlaybackUi());
     notifyListeners();
+
+    // Auto-discover phone music immediately on Android!
+    if (_bridge.isAndroid) {
+      if (_hasAudioPermission) {
+        unawaited(runDeviceScan(silent: false, fromAutoStart: true));
+      } else if (!_autoRequestedPermission) {
+        _autoRequestedPermission = true;
+        unawaited(_persistState());
+        Future.delayed(const Duration(milliseconds: 550), () async {
+          final granted = await _bridge.requestAudioPermission();
+          _hasAudioPermission = granted;
+          notifyListeners();
+          if (granted) {
+            await runDeviceScan(silent: false, fromAutoStart: true);
+          }
+        });
+      }
+    }
   }
 
   void _handleNativeEvent(Map<String, dynamic> event) {
@@ -134,7 +201,42 @@ class AppController extends ChangeNotifier {
         return;
       }
       _positionMs = (event['positionMs'] as num?)?.toInt() ?? _positionMs;
+      final realDur = (event['durationMs'] as num?)?.toInt() ?? 0;
+      if (realDur > 0 && currentTrack.durationMs != realDur) {
+        _tracks[currentIndex] = currentTrack.copyWith(durationMs: realDur);
+      }
       _isPlaying = event['isPlaying'] == true;
+      notifyListeners();
+    } else if (type == 'track_enriched') {
+      final id = event['id']?.toString();
+      if (id == null) return;
+      final idxLocal = _localTracks.indexWhere((t) => t.id == id);
+      if (idxLocal < 0) return;
+      final prev = _localTracks[idxLocal];
+      final newTitle = event['title']?.toString();
+      final newArtist = event['artist']?.toString();
+      final newAlbum = event['album']?.toString();
+      final newGenre = event['genre']?.toString();
+      final newCover = event['coverFilePath']?.toString();
+      final newDur = (event['durationMs'] as num?)?.toInt();
+      _localTracks[idxLocal] = prev.copyWith(
+        title: (newTitle != null && newTitle.isNotEmpty) ? newTitle : null,
+        titleFa: (newTitle != null && newTitle.isNotEmpty) ? newTitle : null,
+        artist: (newArtist != null && newArtist.isNotEmpty) ? newArtist : null,
+        artistFa: (newArtist != null && newArtist.isNotEmpty) ? newArtist : null,
+        album: (newAlbum != null && newAlbum.isNotEmpty) ? newAlbum : null,
+        albumFa: (newAlbum != null && newAlbum.isNotEmpty) ? newAlbum : null,
+        genre: (newGenre != null && newGenre.isNotEmpty) ? newGenre : null,
+        genreFa: (newGenre != null && newGenre.isNotEmpty)
+            ? AppStrings.mapGenre(newGenre, true)
+            : null,
+        coverFilePath: (newCover != null && newCover.isNotEmpty) ? newCover : null,
+        durationMs: (newDur != null && newDur > 0) ? newDur : null,
+      );
+      if (newCover != null && newCover.isNotEmpty && prev.coverFilePath == null) {
+        _extractedCoversCount++;
+      }
+      _rebuildActiveTracks();
       notifyListeners();
     } else if (type == 'remote_control') {
       final cmd = event['command']?.toString();
@@ -191,6 +293,9 @@ class AppController extends ChangeNotifier {
       _ambientIntensity = (map['ambientIntensity'] as num?)?.toDouble().clamp(0.2, 1.0) ?? 0.88;
       _autoWatchEnabled = map['autoWatchEnabled'] as bool? ?? true;
       _strictDupeGuard = map['strictDupeGuard'] as bool? ?? true;
+      _showNotificationControls = map['showNotificationControls'] as bool? ?? true;
+      _autoRequestedPermission = map['autoRequestedPermission'] as bool? ?? false;
+      _showDemoTracks = map['showDemoTracks'] as bool? ?? true;
       _activeEqId = map['activeEqId']?.toString() ?? 'studio_glass';
       final likedIds = (map['likedIds'] as List?)?.map((e) => e.toString()).toSet() ?? {};
       if (likedIds.isNotEmpty) {
@@ -214,11 +319,25 @@ class AppController extends ChangeNotifier {
       'ambientIntensity': _ambientIntensity,
       'autoWatchEnabled': _autoWatchEnabled,
       'strictDupeGuard': _strictDupeGuard,
+      'showNotificationControls': _showNotificationControls,
+      'autoRequestedPermission': _autoRequestedPermission,
+      'showDemoTracks': _showDemoTracks,
       'activeEqId': _activeEqId,
       'likedIds': _tracks.where((t) => t.isLiked).map((t) => t.id).toList(),
       'blockedDuplicates': _blockedDuplicates.take(25).map((d) => d.toJson()).toList(),
     };
     await _bridge.saveState(jsonEncode(payload));
+  }
+
+  void setShowDemoTracks(bool value) {
+    _showDemoTracks = value;
+    _rebuildActiveTracks();
+    notifyListeners();
+    unawaited(_persistState());
+  }
+
+  Future<void> openAppSettings() async {
+    await _bridge.openAppSettings();
   }
 
   void setTab(AppTab tab) {
@@ -444,7 +563,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> runDeviceScan({bool silent = false}) async {
+  Future<void> runDeviceScan({bool silent = false, bool fromAutoStart = false}) async {
     if (_isScanning) return;
     _isScanning = true;
     notifyListeners();
@@ -454,16 +573,25 @@ class AppController extends ChangeNotifier {
       _hasAudioPermission = granted;
       if (!granted) {
         _isScanning = false;
+        _hasScannedOnce = true;
         if (!silent) _showToast(s.t('perm_needed_msg'));
         notifyListeners();
         return;
       }
 
-      final res = await _bridge.scanDeviceAudio();
+      final res = await _bridge.scanDeviceAudio(strictDupe: _strictDupeGuard);
+      _hasScannedOnce = true;
       if (res != null) {
         final rawTracks = (res['tracks'] as List?) ?? [];
         final rawDupes = (res['blockedDuplicates'] as List?) ?? [];
         final extracted = (res['extractedCovers'] as num?)?.toInt() ?? 0;
+
+        _mediaStoreCount = (res['mediaStoreCount'] as num?)?.toInt() ?? 0;
+        _filesQueryCount = (res['filesQueryCount'] as num?)?.toInt() ?? 0;
+        _directScanCount = (res['directScanCount'] as num?)?.toInt() ?? 0;
+        _volumeCount = (res['volumeCount'] as num?)?.toInt() ?? 1;
+        _androidSdk = (res['androidSdk'] as num?)?.toInt() ?? 0;
+        _lastScanError = res['errorMessage']?.toString();
 
         final palette = [
           (const Color(0xFF7B3FE4), const Color(0xFF28194E)),
@@ -481,22 +609,27 @@ class AppController extends ChangeNotifier {
           'assets/covers/cover_horizon.jpg',
         ];
 
-        final existingFingerprints = _tracks.map((t) => t.fingerprint).toSet();
-        final newLocalTracks = <Track>[];
+        final prevLikes = _tracks.where((t) => t.isLiked).map((t) => t.id).toSet();
+        final prevPlayCounts = {for (final t in _tracks) t.id: t.playCount};
+        final prevLocalIds = _localTracks.map((t) => t.id).toSet();
+        final refreshedLocal = <Track>[];
+
         for (var i = 0; i < rawTracks.length; i++) {
           final map = Map<String, dynamic>.from(rawTracks[i] as Map);
-          final fp = map['fingerprint']?.toString() ?? 'LOC$i';
-          if (existingFingerprints.contains(fp)) {
-            if (_strictDupeGuard) continue;
-          }
+          final id = map['id']?.toString() ?? 'local_$i';
           final col = palette[i % palette.length];
           final title = map['title']?.toString() ?? 'Untitled';
-          final artist = map['artist']?.toString() ?? 'Unknown';
+          final artist = map['artist']?.toString() ?? 'Unknown Artist';
           final album = map['album']?.toString() ?? 'Single';
           final genre = map['genre']?.toString() ?? 'Pop';
-          newLocalTracks.add(
+          final addedMs = (map['addedAtMs'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch;
+          final addedAt = DateTime.fromMillisecondsSinceEpoch(addedMs);
+          final isNewItem = !prevLocalIds.contains(id) ||
+              DateTime.now().difference(addedAt).inDays <= 7;
+
+          refreshedLocal.add(
             Track(
-              id: map['id']?.toString() ?? 'local_$i',
+              id: id,
               title: title,
               titleFa: title,
               artist: artist,
@@ -505,43 +638,62 @@ class AppController extends ChangeNotifier {
               albumFa: album,
               genre: genre,
               genreFa: AppStrings.mapGenre(genre, true),
-              durationMs: (map['durationMs'] as num?)?.toInt() ?? 180000,
+              durationMs: (map['durationMs'] as num?)?.toInt() ?? 0,
               coverAsset: fallbackCovers[i % fallbackCovers.length],
               coverFilePath: map['coverFilePath']?.toString(),
               contentUri: map['contentUri']?.toString(),
               primaryColor: col.$1,
               secondaryColor: col.$2,
-              qualityBadge: map['qualityBadge']?.toString() ?? 'MP3 · HQ',
-              fingerprint: fp,
-              addedAt: DateTime.fromMillisecondsSinceEpoch(
-                (map['addedAtMs'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
-              ),
-              isNew: true,
+              qualityBadge: map['qualityBadge']?.toString() ?? 'MP3 · Local',
+              fingerprint: map['fingerprint']?.toString() ?? 'LOC$i',
+              addedAt: addedAt,
+              playCount: prevPlayCounts[id] ?? 0,
+              isLiked: prevLikes.contains(id),
+              isNew: isNewItem,
               isLocal: true,
               matchScore: 86 + (i % 13),
             ),
           );
-          existingFingerprints.add(fp);
         }
 
-        if (newLocalTracks.isNotEmpty) {
-          _tracks = [...newLocalTracks, ..._tracks];
-          _newAddedCount += newLocalTracks.length;
+        final foundNow = refreshedLocal.length;
+        final wasEmpty = _localTracks.isEmpty;
+        _localTracks = refreshedLocal;
+
+        if (foundNow > 0) {
+          // Automatically focus real phone library on first successful scan!
+          if (wasEmpty) {
+            _showDemoTracks = false;
+          }
+          _newAddedCount = foundNow;
+          _extractedCoversCount = extracted;
+          _rebuildActiveTracks(resetCurrentIfChanged: wasEmpty);
+          unawaited(_syncSystemPlaybackUi());
         }
-        _extractedCoversCount += extracted;
 
         final parsedDupes = rawDupes
             .whereType<Map>()
             .map((e) => BlockedDuplicate.fromJson(Map<String, dynamic>.from(e)))
             .toList();
         if (parsedDupes.isNotEmpty) {
-          final seen = _blockedDuplicates.map((d) => d.fingerprint).toSet();
-          for (final d in parsedDupes) {
-            if (!seen.contains(d.fingerprint)) {
-              _blockedDuplicates.insert(0, d);
-            }
+          _blockedDuplicates = parsedDupes;
+        } else if (foundNow > 0) {
+          _blockedDuplicates = [];
+        }
+
+        _isScanning = false;
+        if (!silent) {
+          if (foundNow > 0) {
+            _showToast(
+              '${AppStrings.formatDigits('$foundNow', usePersianDigits)} ${s.t('found_local_toast')}',
+            );
+          } else if (!fromAutoStart) {
+            _showToast(s.t('no_local_found_toast'));
           }
         }
+        notifyListeners();
+        unawaited(_persistState());
+        return;
       }
     } else {
       await Future.delayed(const Duration(milliseconds: 950));

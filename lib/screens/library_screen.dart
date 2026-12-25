@@ -257,6 +257,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   ),
                   GlassIconButton(
+                    icon: c.isScanning ? Icons.sync_rounded : Icons.refresh_rounded,
+                    size: 40,
+                    active: c.isScanning,
+                    onTap: () => c.runDeviceScan(),
+                  ),
+                  const SizedBox(width: 8),
+                  GlassIconButton(
                     icon: Icons.add_rounded,
                     size: 40,
                     onTap: () => _openCreatePlaylistDialog(context),

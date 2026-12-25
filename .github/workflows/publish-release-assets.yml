@@ -6,7 +6,7 @@ on:
       tag:
         description: "Release tag to attach assets to"
         required: true
-        default: "v1.1.0"
+        default: "v1.1.1"
   push:
     branches:
       - main
@@ -28,8 +28,8 @@ jobs:
       - name: Upload APK and SHA256SUMS.txt to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag || 'v1.1.0' }}
+          TAG: ${{ inputs.tag || 'v1.1.1' }}
         run: |
-          ls -lh Sona-v1.1.0-signed.apk SHA256SUMS.txt
-          gh release upload "$TAG" Sona-v1.1.0-signed.apk SHA256SUMS.txt --clobber
+          ls -lh *.apk SHA256SUMS.txt
+          gh release upload "$TAG" *.apk SHA256SUMS.txt --clobber
           gh release view "$TAG" --json tagName,assets

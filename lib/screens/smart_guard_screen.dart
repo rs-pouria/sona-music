@@ -450,6 +450,63 @@ class SmartGuardScreen extends StatelessWidget {
                 value: c.strictDupeGuard,
                 onChanged: c.setStrictDupeGuard,
               ),
+              _SwitchRow(
+                label: s.t('show_demo_tracks'),
+                value: c.showDemoTracks,
+                onChanged: c.setShowDemoTracks,
+              ),
+              if (c.isAndroidDevice) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    color: Colors.black.withValues(alpha: 0.32),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.t('scan_sources'),
+                        style: const TextStyle(
+                          color: Color(0xFF9BE6FF),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Permission: ${c.hasAudioPermission ? "OK" : "DENIED"}  ·  API ${c.androidSdk}\n'
+                        'MediaStore: ${c.mediaStoreCount}  ·  Files: ${c.filesQueryCount}  ·  Folders: ${c.directScanCount}  ·  Volumes: ${c.volumeCount}',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.72),
+                          fontSize: 10.5,
+                          height: 1.45,
+                        ),
+                      ),
+                      if (c.lastScanError != null && c.lastScanError!.isNotEmpty)
+                        Text(
+                          'Error: ${c.lastScanError}',
+                          style: const TextStyle(color: Color(0xFFFF88B2), fontSize: 10.5),
+                        ),
+                      if (!c.hasAudioPermission)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 28),
+                          ),
+                          onPressed: c.openAppSettings,
+                          child: Text(
+                            s.t('open_settings'),
+                            style: const TextStyle(color: Color(0xFF9BE6FF), fontSize: 11.5),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               if (isFa)
                 _SwitchRow(
                   label: s.t('persian_digits'),

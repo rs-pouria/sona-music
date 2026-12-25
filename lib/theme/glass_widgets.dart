@@ -55,10 +55,11 @@ class _IosPressScaleState extends State<IosPressScale> {
   }
 }
 
-class AmbientAuroraBackground extends StatelessWidget {
+class AmbientAuroraBackground extends StatefulWidget {
   final Color primaryColor;
   final Color secondaryColor;
   final double intensity;
+  final bool isPlaying;
   final Widget child;
 
   const AmbientAuroraBackground({
@@ -66,49 +67,102 @@ class AmbientAuroraBackground extends StatelessWidget {
     required this.primaryColor,
     required this.secondaryColor,
     required this.intensity,
+    this.isPlaying = true,
     required this.child,
   });
 
   @override
+  State<AmbientAuroraBackground> createState() => _AmbientAuroraBackgroundState();
+}
+
+class _AmbientAuroraBackgroundState extends State<AmbientAuroraBackground>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _breathCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _breathCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 12),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _breathCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final k = intensity.clamp(0.15, 1.0);
+    final k = widget.intensity.clamp(0.15, 1.0);
+    if (widget.isPlaying) {
+      if (!_breathCtrl.isAnimating) _breathCtrl.repeat(reverse: true);
+    } else {
+      if (_breathCtrl.isAnimating) _breathCtrl.stop();
+    }
+
     return Stack(
       children: [
         const Positioned.fill(
-          child: ColoredBox(color: Color(0xFF040407)),
+          child: ColoredBox(color: Color(0xFF030306)),
         ),
         Positioned.fill(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 700),
-            curve: Curves.easeOutCubic,
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0.0, -0.78),
-                radius: 1.15,
-                colors: [
-                  primaryColor.withValues(alpha: 0.72 * k),
-                  secondaryColor.withValues(alpha: 0.36 * k),
-                  const Color(0xFF040407).withValues(alpha: 0.0),
+          child: AnimatedBuilder(
+            animation: _breathCtrl,
+            builder: (_, _) {
+              final drift = sin(_breathCtrl.value * 2 * pi);
+              final driftCos = cos(_breathCtrl.value * 2 * pi);
+              return Stack(
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 900),
+                    curve: Curves.easeOutCubic,
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(0.12 * drift, -0.78 + 0.06 * driftCos),
+                        radius: 1.18 + 0.08 * drift,
+                        colors: [
+                          widget.primaryColor.withValues(alpha: 0.78 * k),
+                          widget.secondaryColor.withValues(alpha: 0.38 * k),
+                          const Color(0xFF030306).withValues(alpha: 0.0),
+                        ],
+                        stops: const [0.0, 0.48, 1.0],
+                      ),
+                    ),
+                  ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 1100),
+                    curve: Curves.easeOutCubic,
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(0.72 - 0.16 * driftCos, 0.38 + 0.10 * drift),
+                        radius: 0.96,
+                        colors: [
+                          widget.secondaryColor.withValues(alpha: 0.32 * k),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 1200),
+                    curve: Curves.easeOutCubic,
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(-0.78 + 0.12 * drift, 0.12 - 0.08 * driftCos),
+                        radius: 0.85,
+                        colors: [
+                          widget.primaryColor.withValues(alpha: 0.20 * k),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
-                stops: const [0.0, 0.45, 1.0],
-              ),
-            ),
-          ),
-        ),
-        Positioned.fill(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 900),
-            curve: Curves.easeOutCubic,
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0.75, 0.42),
-                radius: 0.95,
-                colors: [
-                  secondaryColor.withValues(alpha: 0.28 * k),
-                  Colors.transparent,
-                ],
-              ),
-            ),
+              );
+            },
           ),
         ),
         Positioned.fill(
@@ -118,17 +172,45 @@ class AmbientAuroraBackground extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.white.withValues(alpha: 0.04 * k),
+                  Colors.white.withValues(alpha: 0.045 * k),
                   Colors.transparent,
-                  const Color(0xFF020205).withValues(alpha: 0.85),
+                  const Color(0xFF020205).withValues(alpha: 0.88),
                 ],
-                stops: const [0.0, 0.42, 1.0],
+                stops: const [0.0, 0.40, 1.0],
               ),
             ),
           ),
         ),
-        Positioned.fill(child: child),
+        Positioned.fill(child: widget.child),
       ],
+    );
+  }
+}
+
+/// Subtle progressive vertical dissolve so scrolling content melts softly under iOS floating glass bars
+class ProgressiveBottomEdgeFade extends StatelessWidget {
+  final double height;
+
+  const ProgressiveBottomEdgeFade({super.key, this.height = 175});
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.transparent,
+              const Color(0xFF040408).withValues(alpha: 0.45),
+              const Color(0xFF040408).withValues(alpha: 0.86),
+            ],
+            stops: const [0.0, 0.52, 1.0],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -163,37 +245,43 @@ class GlassCard extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
         child: Container(
-          padding: padding,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(borderRadius),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                tint.withValues(alpha: fillOpacity + 0.03),
-                Colors.white.withValues(alpha: fillOpacity * 0.55),
-                Colors.black.withValues(alpha: 0.24),
+                Colors.white.withValues(alpha: (borderOpacity * 1.45).clamp(0.08, 0.34)),
+                Colors.white.withValues(alpha: borderOpacity * 0.48),
+                Colors.white.withValues(alpha: borderOpacity * 0.18),
               ],
             ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: borderOpacity),
-              width: 1.0,
-            ),
           ),
-          child: child,
+          padding: const EdgeInsets.all(0.95),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(max(0, borderRadius - 1)),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  tint.withValues(alpha: fillOpacity + 0.045),
+                  const Color(0xFF0E0C16).withValues(alpha: 0.42),
+                  const Color(0xFF06050B).withValues(alpha: 0.56),
+                ],
+              ),
+            ),
+            child: child,
+          ),
         ),
       ),
     );
     if (onTap == null) return box;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(borderRadius),
-        splashColor: Colors.white.withValues(alpha: 0.08),
-        highlightColor: Colors.white.withValues(alpha: 0.04),
-        child: box,
-      ),
+    return IosPressScale(
+      pressedScale: 0.975,
+      onTap: onTap,
+      child: box,
     );
   }
 }

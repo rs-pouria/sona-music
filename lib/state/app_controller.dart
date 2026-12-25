@@ -247,6 +247,8 @@ class AppController extends ChangeNotifier {
       final newGenre = event['genre']?.toString();
       final newCover = event['coverFilePath']?.toString();
       final newDur = (event['durationMs'] as num?)?.toInt();
+      final newPrimary = (event['primaryColor'] as num?)?.toInt();
+      final newSecondary = (event['secondaryColor'] as num?)?.toInt();
       _localTracks[idxLocal] = prev.copyWith(
         title: (newTitle != null && newTitle.isNotEmpty) ? newTitle : null,
         titleFa: (newTitle != null && newTitle.isNotEmpty) ? newTitle : null,
@@ -259,6 +261,8 @@ class AppController extends ChangeNotifier {
             ? AppStrings.mapGenre(newGenre, true)
             : null,
         coverFilePath: (newCover != null && newCover.isNotEmpty) ? newCover : null,
+        primaryColor: newPrimary != null ? Color(newPrimary) : null,
+        secondaryColor: newSecondary != null ? Color(newSecondary) : null,
         durationMs: (newDur != null && newDur > 0) ? newDur : null,
       );
       if (newCover != null && newCover.isNotEmpty && prev.coverFilePath == null) {
@@ -930,6 +934,58 @@ class AppController extends ChangeNotifier {
     return list;
   }
 
+  Timer? _sleepTimer;
+  int _sleepTimerMinutes = 0;
+
+  int get sleepTimerMinutes => _sleepTimerMinutes;
+
+  void setSleepTimer(int minutes) {
+    _sleepTimer?.cancel();
+    _sleepTimerMinutes = minutes;
+    if (minutes <= 0) {
+      _showToast(s.t('sleep_off_toast'));
+      notifyListeners();
+      return;
+    }
+    _showToast(
+      '${s.t('sleep_set_toast')} ${AppStrings.formatDigits('$minutes', usePersianDigits)} ${s.t('sleep_min')}',
+    );
+    _sleepTimer = Timer(Duration(minutes: minutes), () {
+      _sleepTimerMinutes = 0;
+      if (_isPlaying) {
+        unawaited(togglePlayPause());
+      } else {
+        notifyListeners();
+      }
+    });
+    notifyListeners();
+  }
+
+  void playNextInQueue(String trackId) {
+    if (_tracks.length <= 1) return;
+    final idx = _tracks.indexWhere((t) => t.id == trackId);
+    if (idx < 0 || idx == _currentIndex) return;
+    final item = _tracks.removeAt(idx);
+    if (idx < _currentIndex) _currentIndex -= 1;
+    final insertAt = (_currentIndex + 1).clamp(0, _tracks.length);
+    _tracks.insert(insertAt, item);
+    _showToast(s.t('play_next_added'));
+    notifyListeners();
+  }
+
+  void reorderQueue(int oldQueueIndex, int newQueueIndex) {
+    if (_tracks.length <= 2) return;
+    final queue = upNextQueue;
+    if (oldQueueIndex < 0 || oldQueueIndex >= queue.length) return;
+    newQueueIndex = newQueueIndex.clamp(0, queue.length - 1);
+    final moved = queue.removeAt(oldQueueIndex);
+    queue.insert(newQueueIndex, moved);
+    final current = _tracks[_currentIndex];
+    _tracks = [current, ...queue];
+    _currentIndex = 0;
+    notifyListeners();
+  }
+
   void _showToast(String msg) {
     _toastTimer?.cancel();
     _toastMessage = msg;
@@ -945,6 +1001,7 @@ class AppController extends ChangeNotifier {
     _eventSub?.cancel();
     _simTimer?.cancel();
     _toastTimer?.cancel();
+    _sleepTimer?.cancel();
     super.dispose();
   }
 }

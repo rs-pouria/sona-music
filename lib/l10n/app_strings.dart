@@ -158,6 +158,15 @@ class AppStrings {
     'found_local_toast': 'songs ready in your library',
     'no_local_found_toast': 'No songs found yet — check audio permission',
     'scan_sources': 'Scan Details',
+    'sleep_timer': 'Sleep Timer',
+    'sleep_off': 'Off',
+    'sleep_min': 'min',
+    'sleep_set_toast': 'Sleep timer set:',
+    'sleep_off_toast': 'Sleep timer turned off',
+    'play_next_added': 'Added to play next',
+    'swipe_play_next': 'Up Next',
+    'swipe_favorite': 'Like',
+    'reorder_hint': 'Drag handles to reorder queue',
   };
 
   static const Map<String, String> _fa = {
@@ -259,5 +268,14 @@ class AppStrings {
     'found_local_toast': 'آهنگ آماده پخش در کتابخانه شما',
     'no_local_found_toast': 'آهنگی پیدا نشد — مجوز دسترسی به صوت را بررسی کنید',
     'scan_sources': 'جزئیات اسکن',
+    'sleep_timer': 'تایمر خواب',
+    'sleep_off': 'خاموش',
+    'sleep_min': 'دقیقه',
+    'sleep_set_toast': 'تایمر خواب تنظیم شد:',
+    'sleep_off_toast': 'تایمر خواب خاموش شد',
+    'play_next_added': 'به صف بعدی اضافه شد',
+    'swipe_play_next': 'پخش بعدی',
+    'swipe_favorite': 'علاقه',
+    'reorder_hint': 'برای تغییر ترتیب، آهنگ را بکشید',
   };
 }

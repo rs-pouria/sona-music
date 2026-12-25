@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../l10n/app_strings.dart';
 import '../models/music_models.dart';
@@ -143,6 +144,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.6),
                               fontSize: 12,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
                           onTap: () {
@@ -674,58 +676,152 @@ class _LibraryScreenState extends State<LibraryScreen> {
           itemBuilder: (_, i) {
             final t = tracks[i];
             final isCurrent = t.id == c.currentTrack.id;
-            return InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => c.playTrackById(t.id, openPlayer: false),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            return Dismissible(
+              key: ValueKey('lib_track_${t.id}'),
+              confirmDismiss: (direction) async {
+                HapticFeedback.mediumImpact();
+                if (direction == DismissDirection.startToEnd) {
+                  c.toggleLike(t.id);
+                } else {
+                  c.playNextInQueue(t.id);
+                }
+                return false;
+              },
+              background: Container(
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: LinearGradient(
+                    colors: [
+                      const Color(0xFFFF5E97).withValues(alpha: 0.36),
+                      const Color(0xFFFF5E97).withValues(alpha: 0.08),
+                    ],
+                    begin: isFa ? Alignment.centerRight : Alignment.centerLeft,
+                    end: isFa ? Alignment.centerLeft : Alignment.centerRight,
+                  ),
+                  border: Border.all(
+                    color: const Color(0xFFFF5E97).withValues(alpha: 0.42),
+                    width: 0.9,
+                  ),
+                ),
+                alignment: isFa ? Alignment.centerRight : Alignment.centerLeft,
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    TrackCover(track: t, size: 50, borderRadius: 13),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            t.displayTitle(isFa),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: isCurrent ? const Color(0xFF9BE6FF) : Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${t.displayArtist(isFa)} · ${t.displayAlbum(isFa)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.56),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
+                    Icon(
+                      t.isLiked ? Icons.heart_broken_rounded : Icons.favorite_rounded,
+                      color: const Color(0xFFFF88B5),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      s.t('swipe_favorite'),
+                      style: const TextStyle(
+                        color: Color(0xFFFFB2D0),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              secondaryBackground: Container(
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: LinearGradient(
+                    colors: [
+                      const Color(0xFF69D2FF).withValues(alpha: 0.36),
+                      const Color(0xFF69D2FF).withValues(alpha: 0.08),
+                    ],
+                    begin: isFa ? Alignment.centerLeft : Alignment.centerRight,
+                    end: isFa ? Alignment.centerRight : Alignment.centerLeft,
+                  ),
+                  border: Border.all(
+                    color: const Color(0xFF69D2FF).withValues(alpha: 0.42),
+                    width: 0.9,
+                  ),
+                ),
+                alignment: isFa ? Alignment.centerLeft : Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      s.t('swipe_play_next'),
+                      style: const TextStyle(
+                        color: Color(0xFFA7E8FF),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(width: 8),
-                    if (isCurrent)
-                      AnimatedEqualizerBars(
-                        playing: c.isPlaying,
-                        color: const Color(0xFF9BE6FF),
-                        height: 15,
-                      )
-                    else
-                      Text(
-                        AppStrings.formatDuration(t.durationMs, c.usePersianDigits),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.62),
-                          fontSize: 12.5,
+                    const Icon(
+                      Icons.playlist_play_rounded,
+                      color: Color(0xFF8BE2FF),
+                      size: 22,
+                    ),
+                  ],
+                ),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  c.playTrackById(t.id, openPlayer: false);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                  child: Row(
+                    children: [
+                      TrackCover(track: t, size: 50, borderRadius: 13),
+                      const SizedBox(width: 13),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t.displayTitle(isFa),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isCurrent ? const Color(0xFF9BE6FF) : Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${t.displayArtist(isFa)} · ${t.displayAlbum(isFa)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.56),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                  ],
+                      const SizedBox(width: 8),
+                      if (isCurrent)
+                        AnimatedEqualizerBars(
+                          playing: c.isPlaying,
+                          color: const Color(0xFF9BE6FF),
+                          height: 15,
+                        )
+                      else
+                        Text(
+                          AppStrings.formatDuration(t.durationMs, c.usePersianDigits),
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.62),
+                            fontSize: 12.5,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             );

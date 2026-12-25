@@ -562,7 +562,7 @@ class SmartGuardScreen extends StatelessWidget {
                 icon: Icons.info_outline_rounded,
                 iconBg: const Color(0xFF8E8E93),
                 label: s.t('scan_info_title'),
-                trailingText: 'v1.2.0',
+                trailingText: 'v1.3.0',
                 isFa: isFa,
                 onTap: () => _openScanDetailsSheet(context),
               ),

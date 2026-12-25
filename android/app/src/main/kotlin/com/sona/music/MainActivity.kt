@@ -1246,6 +1246,15 @@ class MainActivity : FlutterActivity() {
                 updates["coverFilePath"] = artFile.absolutePath
             }
 
+            if (artFile.exists() && artFile.length() > 500) {
+                val palette = extractDominantPalette(artFile)
+                if (palette != null) {
+                    updates["primaryColor"] = palette.first
+                    updates["secondaryColor"] = palette.second
+                    changed = true
+                }
+            }
+
             if (changed) {
                 emitEvent(updates)
             }
@@ -1255,6 +1264,60 @@ class MainActivity : FlutterActivity() {
                 retriever.release()
             } catch (_: Exception) {
             }
+        }
+    }
+
+    private fun extractDominantPalette(file: File): Pair<Int, Int>? {
+        return try {
+            val raw = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+            val small = Bitmap.createScaledBitmap(raw, 16, 16, true)
+            if (small !== raw) raw.recycle()
+            val hsv = FloatArray(3)
+            var bestColor = Color.rgb(118, 66, 168)
+            var bestScore = -1.0f
+            var avgR = 0L
+            var avgG = 0L
+            var avgB = 0L
+            var count = 0
+
+            for (y in 0 until small.height) {
+                for (x in 0 until small.width) {
+                    val px = small.getPixel(x, y)
+                    val r = Color.red(px)
+                    val g = Color.green(px)
+                    val b = Color.blue(px)
+                    avgR += r; avgG += g; avgB += b; count++
+                    Color.colorToHSV(px, hsv)
+                    // Favor rich, saturated, mid-luminance hues suitable for dark glass aurora!
+                    val lumWeight = 1.0f - kotlin.math.abs(hsv[2] - 0.58f) * 1.4f
+                    val score = (hsv[1] * 1.6f) * lumWeight.coerceAtLeast(0.15f)
+                    if (score > bestScore && hsv[2] > 0.14f && hsv[2] < 0.94f) {
+                        bestScore = score
+                        bestColor = px
+                    }
+                }
+            }
+            small.recycle()
+            val pHsv = FloatArray(3)
+            Color.colorToHSV(bestColor, pHsv)
+            if (pHsv[1] < 0.18f && count > 0) {
+                val avg = Color.rgb((avgR / count).toInt(), (avgG / count).toInt(), (avgB / count).toInt())
+                Color.colorToHSV(avg, pHsv)
+            }
+            // Clamp saturation & value for crisp white text contrast on dark glass
+            pHsv[1] = pHsv[1].coerceIn(0.42f, 0.78f)
+            pHsv[2] = pHsv[2].coerceIn(0.48f, 0.72f)
+            val primary = Color.HSVToColor(pHsv)
+
+            val sHsv = floatArrayOf(
+                (pHsv[0] + 28f) % 360f,
+                (pHsv[1] * 0.92f).coerceIn(0.35f, 0.72f),
+                (pHsv[2] * 0.48f).coerceIn(0.18f, 0.34f)
+            )
+            val secondary = Color.HSVToColor(sHsv)
+            Pair(primary, secondary)
+        } catch (_: Exception) {
+            null
         }
     }
 

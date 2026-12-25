@@ -152,22 +152,41 @@ class _AuraGlassShellState extends State<AuraGlassShell> {
           primaryColor: c.currentTrack.primaryColor,
           secondaryColor: c.currentTrack.secondaryColor,
           intensity: c.ambientIntensity,
+          isPlaying: c.isPlaying,
           child: SafeArea(
             bottom: false,
             child: Stack(
               children: [
-                // Active Screen with smooth fade cross-transition
+                // Active Screen with smooth iOS zoom-and-fade cross-transition
                 Positioned.fill(
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
+                    duration: const Duration(milliseconds: 340),
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) {
+                      return FadeTransition(
+                        opacity: anim,
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: 0.965, end: 1.0).animate(anim),
+                          child: child,
+                        ),
+                      );
+                    },
                     child: KeyedSubtree(
                       key: ValueKey('${c.activeTab.name}_${c.language}'),
                       child: _buildActiveScreen(c),
                     ),
                   ),
                 ),
+
+                // Progressive bottom edge fade so lists dissolve softly beneath floating glass bars
+                if (c.activeTab != AppTab.player && c.activeTab != AppTab.similar)
+                  const Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: ProgressiveBottomEdgeFade(height: 180),
+                  ),
 
                 // Stacked Floating Glass Mini-Player + Floating Glass Pill Dock
                 Positioned(

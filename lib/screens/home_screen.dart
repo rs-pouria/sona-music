@@ -495,6 +495,7 @@ class HomeScreen extends StatelessWidget {
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.6),
                         fontSize: 12,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                 ],

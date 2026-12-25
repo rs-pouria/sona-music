@@ -1,61 +1,109 @@
 <div align="center">
 
-<img src="assets/icon_512.png" width="96" alt="Sona Logo" />
+<img src="assets/icon_512.png" width="88" alt="Sona Logo" />
 
 # Sona · سُنا
 
-### Liquid & Soft Opal Glass Open-Source Music Player for Android
+### Open-Source Liquid Glass &amp; Soft Opal Music Player for Android
 
 <p>
-  <a href="README.md">فارسی</a> · <strong>English</strong>
+  <a href="README.md">فارسی</a> · <strong>English</strong> · <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 <p>
   <a href="https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/Sona-v3.1.0-signed.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v3.1.0-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona v3.1.0 APK" />
+    <img src="https://img.shields.io/badge/Download_APK-v3.1.0-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona v3.1.0 Signed APK" />
+  </a>
+  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/tag/v3.1.0">
+    <img src="https://img.shields.io/badge/Release-Latest-7CE8FF?style=for-the-badge&logo=github&logoColor=000000" alt="Latest Release" />
   </a>
   <a href="https://github.com/poryarastegar813-boop/sona-music/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/poryarastegar813-boop/sona-music/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-9BE6FF?style=for-the-badge" alt="MIT License" />
+    <img src="https://img.shields.io/badge/License-MIT-B69CFF?style=for-the-badge" alt="MIT License" />
   </a>
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Android-7→17-2CE3B5?style=flat-square" alt="Android 7 to 17" />
-  <img src="https://img.shields.io/badge/Liquid_%26_Soft_Glass-Zero_Lag-FF9F0A?style=flat-square" alt="Liquid & Soft Glass" />
-  <img src="https://img.shields.io/badge/Flutter_3.50-Kotlin-69D2FF?style=flat-square&logo=flutter&logoColor=white" alt="Flutter & Kotlin" />
-  <img src="https://img.shields.io/badge/Bilingual-FA_RTL_%7C_EN_LTR-F5A9B8?style=flat-square" alt="Bilingual" />
+  <img src="https://img.shields.io/badge/Android-7_→_17-2CE3B5?style=flat-square" alt="Android 7 to 17" />
+  <img src="https://img.shields.io/badge/Glass_Modes-Liquid_·_Hybrid_·_Soft_Opal-69D2FF?style=flat-square" alt="Glass Modes" />
+  <img src="https://img.shields.io/badge/Shader-GLSL_GPU-FF9F0A?style=flat-square" alt="GLSL Shader" />
+  <img src="https://img.shields.io/badge/Performance-Zero_Lag_120fps-4ADE80?style=flat-square" alt="Performance" />
+  <img src="https://img.shields.io/badge/Stack-Flutter_·_Kotlin-8BB8FF?style=flat-square" alt="Flutter and Kotlin" />
 </p>
 
 <br />
 
-<img src="docs/screenshots/hero_banner.png" alt="Sona v3.1 Preview Banner" width="100%" />
+<img src="docs/screenshots/hero_banner.png" alt="Sona v3.1.0 Hero Showcase" width="100%" />
 
 </div>
 
 <br />
 
+> **Sona** is a genuine, open-source music player crafted for pure clarity, optical glass depth, and effortless 60/120 FPS motion — zero gimmicks, zero fake logs, just your music.
+
 ---
 
-## Highlights (`v3.1.0`)
+## 3-Way Optical Glass System
 
-- **3-Way Liquid & Soft Opal Glass Engine:** Switch instantaneously in Settings between **Liquid** (chromatic prism rim + curved meniscus arc), **Hybrid** (velvety cushion + refined zenith glint), and **Soft Opal** (feathered pearl-mist bloom), backed by GPU GLSL shader `shaders/liquid_glass.frag`.
-- **Zero-Lag App Entry & Exit:** Active-only first-frame image precaching (no 16-image spike), `TickerMode` + `SonaGlassConfig.isForeground` pausing all shader/EQ/vinyl loops instantly on backgrounding, lightweight `FadeTransition` tab switching, zero nested `BackdropFilter` on rings/lists, and non-blocking async `MediaPlayer` teardown in `onDestroy()`.
-- **Fixed Orbital Similar Animations:** Every track disc uses a stable `ValueKey` so discs travel smoothly along the bezier orbit on tap or vertical swipe, paired with `AnimatedSwitcher` editorial metadata transitions.
-- **Clean Open-Source Architecture:** Removed simulated/fake duplicate testing UI, removed cluttered sections from Settings (language toggle lives cleanly in Settings only; Home keeps its minimal time-based greeting).
-- **Rich Velvety Notification Background:** HSV-tuned ambient colorization and rounded luminous-rimmed 512px artwork generated off the UI thread (`ioExecutor`).
+Switch instantly in Settings between three distinct materials driven by a shared GPU GLSL shader (`shaders/liquid_glass.frag`):
 
-## Preview (`v3.1.0`)
+<p align="center">
+  <img src="docs/promo/glass_modes.png" alt="Sona Liquid, Hybrid, and Soft Opal Glass comparison" width="100%" />
+</p>
 
-| Now Playing (EN · Soft Opal) | Now Playing (FA · Liquid) | Synced Lyrics (Hybrid) | Settings & Glass Styles |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/10_player_en.png" width="205" alt="English Player" /> | <img src="docs/screenshots/01_player_fa.png" width="205" alt="Persian Player" /> | <img src="docs/screenshots/03_lyrics_online_fa.png" width="205" alt="Lyrics" /> | <img src="docs/screenshots/08_smart_guard_fa.png" width="205" alt="Settings" /> |
+| Mode | Optical Character | Best For |
+| :--- | :--- | :--- |
+| **Liquid Prism** | Chromatic prism edge (white → icy cyan → soft violet), curved top meniscus arc & crisp mirror clarity | High-contrast glossy look |
+| **Hybrid Glass** | Velvety cushion body paired with subtle top specular glint and optimal text legibility | Everyday listening |
+| **Soft Opal** | Feathered pearl-mist bloom, zero sharp borders, silk-smooth calm diffusion | Late-night & soft artwork |
 
-## Install & Verify
+---
 
-Download **[`Sona-v3.1.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/Sona-v3.1.0-signed.apk)** and **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/SHA256SUMS.txt)** from **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/tag/v3.1.0)**.
+## 6 Curated Wallpapers
+
+<p align="center">
+  <img src="docs/promo/wallpapers_showcase.png" alt="6 Curated Sona Wallpaper Themes" width="100%" />
+</p>
+
+Switch seamlessly between **Silver Aurora**, **Orbital Dawn**, **Sapphire Dunes**, **Velvet Dusk**, **Milky Way**, and **Event Horizon** from Home or Settings.
+
+---
+
+## Crafted Details &amp; Key Features
+
+<p align="center">
+  <img src="docs/promo/features_editorial.png" alt="Sona v3.1.0 Editorial Feature Showcase" width="100%" />
+</p>
+
+- **Fixed Orbital Similar Discovery:** Stable `ValueKey`s let every album disc glide smoothly along the luminous bezier orbit on tap or vertical swipe, synced with `AnimatedSwitcher` editorial metadata transitions.
+- **Smart Auto-Categorized Library:** Multi-volume Android scan organizing music by **Artist, Album, Genre & Playlists** with instant search and swipe actions.
+- **Synced LRCLIB Lyrics & Tactile Playback:** Auto-scrolling centered lyrics, tap-to-seek lines, drag-to-dismiss player, reorderable queue, sleep timer, and elastic Semi-Jelly physics.
+- **Velvety Media Notification & Widget:** HSV-tuned high-contrast ambient background + rounded 512px luminous-rimmed artwork generated off the UI thread (`ioExecutor`), plus a 4×1 glass home widget and live equalizer presets.
+
+---
+
+## True Bilingual UX (English LTR ⇄ Persian RTL)
+
+<p align="center">
+  <img src="docs/promo/bilingual_showcase.png" alt="Sona bilingual RTL and LTR showcase" width="100%" />
+</p>
+
+---
+
+## Zero-Lag Lifecycle Engineering
+
+- **Active-only first-frame precache:** Eliminates the 16-image cold-start decode spike.
+- **Instant background freeze:** `TickerMode` + `SonaGlassConfig.isForeground` immediately halt GPU shaders, EQ bars, and disc rotation when minimized or exiting.
+- **No nested `BackdropFilter`s:** Scroll lists, orbital ring, and Similar screen use lightweight [`OpticalGlassRimPainter`](lib/theme/glass_widgets.dart).
+- **Non-blocking exit & lightweight transitions:** Crisp 190ms `FadeTransition` between tabs, debounced state persistence, and async `MediaPlayer` teardown in `onDestroy()`.
+
+---
+
+## Download, Verify &amp; Build
+
+Download **[`Sona-v3.1.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/Sona-v3.1.0-signed.apk)** (55.0 MB) and **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/SHA256SUMS.txt)** from **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/tag/v3.1.0)**.
 
 ```text
 d9bf09ea5e2701393fe4c1b41d072bacca11f5b16508bf263aa7c740d8f6f5d2  Sona-v3.1.0-signed.apk
@@ -64,8 +112,6 @@ d9bf09ea5e2701393fe4c1b41d072bacca11f5b16508bf263aa7c740d8f6f5d2  Sona-v3.1.0-si
 ```bash
 sha256sum -c SHA256SUMS.txt
 ```
-
-## Build from Source
 
 ```bash
 git clone https://github.com/poryarastegar813-boop/sona-music.git
@@ -76,10 +122,20 @@ flutter test
 flutter build apk --release
 ```
 
+> **Tip:** Upload [`docs/promo/social_preview.png`](docs/promo/social_preview.png) (`1280×640`) under **Settings → Social preview** for rich Open Graph cards when sharing the repository.
+
 ---
 
 <div align="center">
 
-[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT License](LICENSE)
+<p>
+  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/latest">Latest Release</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="LICENSE">MIT License</a>
+</p>
+
+<sub>Crafted with obsession for glass optics and audio engineering — <strong>Sona v3.1.0</strong></sub>
 
 </div>

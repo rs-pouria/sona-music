@@ -4,18 +4,15 @@
 
 # Sona · سُنا
 
-### Open-Source Liquid Glass &amp; Soft Opal Music Player for Android
+### Open-Source Android Music Player with Optical `Liquid Glass` &amp; `Soft Opal` Architecture
 
 <p>
   <a href="README.md">فارسی</a> · <strong>English</strong> · <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 <p>
-  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/Sona-v3.1.0-signed.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v3.1.0-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona v3.1.0 Signed APK" />
-  </a>
-  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/tag/v3.1.0">
-    <img src="https://img.shields.io/badge/Release-Latest-7CE8FF?style=for-the-badge&logo=github&logoColor=000000" alt="Latest Release" />
+  <a href="https://github.com/poryarastegar813-boop/sona-music/releases/latest">
+    <img src="https://img.shields.io/badge/Download_APK-v3.1.0-FFFFFF?style=for-the-badge&logo=android&logoColor=000000" alt="Download Sona APK" />
   </a>
   <a href="https://github.com/poryarastegar813-boop/sona-music/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/poryarastegar813-boop/sona-music/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" />
@@ -26,84 +23,163 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Android-7_→_17-2CE3B5?style=flat-square" alt="Android 7 to 17" />
-  <img src="https://img.shields.io/badge/Glass_Modes-Liquid_·_Hybrid_·_Soft_Opal-69D2FF?style=flat-square" alt="Glass Modes" />
-  <img src="https://img.shields.io/badge/Shader-GLSL_GPU-FF9F0A?style=flat-square" alt="GLSL Shader" />
-  <img src="https://img.shields.io/badge/Performance-Zero_Lag_120fps-4ADE80?style=flat-square" alt="Performance" />
-  <img src="https://img.shields.io/badge/Stack-Flutter_·_Kotlin-8BB8FF?style=flat-square" alt="Flutter and Kotlin" />
+  <img src="https://img.shields.io/badge/Platform-Android_(Flutter_·_Kotlin)-2CE3B5?style=flat-square" alt="Android Platform" />
+  <img src="https://img.shields.io/badge/Optics-GLSL_Fragment_Shader-69D2FF?style=flat-square" alt="GLSL Shader" />
+  <img src="https://img.shields.io/badge/Color-HSV_Adaptive_Palette-FF9F0A?style=flat-square" alt="HSV Palette" />
+  <img src="https://img.shields.io/badge/i18n-FA_(RTL)_·_EN_(LTR)-F5A9B8?style=flat-square" alt="Bilingual RTL LTR" />
 </p>
 
 <br />
 
-<img src="docs/screenshots/hero_banner.png" alt="Sona v3.1.0 Hero Showcase" width="100%" />
+<img src="docs/screenshots/hero_banner.png" alt="Sona Overview Banner" width="100%" />
 
 </div>
 
 <br />
 
-> **Sona** is a genuine, open-source music player crafted for pure clarity, optical glass depth, and effortless 60/120 FPS motion — zero gimmicks, zero fake logs, just your music.
+> **Sona** is an offline-first, open-source music player for Android combining a **Flutter** optical rendering layer with a **Kotlin** native media engine. Every subsystem is engineered for layered glass optics, predictable physics, low thermal footprint, and native bilingual ergonomics.
 
 ---
 
-## 3-Way Optical Glass System
+## Contents
 
-Switch instantly in Settings between three distinct materials driven by a shared GPU GLSL shader (`shaders/liquid_glass.frag`):
+1. [Optical Glass Engine &amp; GLSL Shader](#1-optical-glass-engine--glsl-shader)
+2. [Atmospheric Themes &amp; HSV Palette Extraction](#2-atmospheric-themes--hsv-palette-extraction)
+3. [Native Audio Pipeline, Notifications &amp; Widget](#3-native-audio-pipeline-notifications--widget)
+4. [Smart Library Indexing &amp; Deduplication](#4-smart-library-indexing--deduplication)
+5. [Orbital Discovery Geometry &amp; Interaction Physics](#5-orbital-discovery-geometry--interaction-physics)
+6. [Synced Lyrics Engine (LRCLIB)](#6-synced-lyrics-engine-lrclib)
+7. [Bilingual RTL / LTR Architecture](#7-bilingual-rtl--ltr-architecture)
+8. [Render Budget &amp; Lifecycle Engineering](#8-render-budget--lifecycle-engineering)
+9. [Architecture, Installation &amp; Permissions](#9-architecture-installation--permissions)
+
+---
+
+## 1. Optical Glass Engine &amp; GLSL Shader
+
+The visual surface layer in [glass_widgets.dart](lib/theme/glass_widgets.dart) pairs a **single-pass GLSL fragment shader** for atmospheric lighting with a lightweight **`OpticalGlassRimPainter`** for cards, capsules, and controls.
 
 <p align="center">
-  <img src="docs/promo/glass_modes.png" alt="Sona Liquid, Hybrid, and Soft Opal Glass comparison" width="100%" />
+  <img src="docs/promo/glass_modes.png" alt="Liquid Prism, Hybrid Glass, and Soft Opal material comparison" width="100%" />
 </p>
 
-| Mode | Optical Character | Best For |
+### Shader Pipeline — [`shaders/liquid_glass.frag`](shaders/liquid_glass.frag)
+- **Uniforms:** surface dimensions (`uSize`), continuous time (`uTime`), primary/secondary track tones (`uPrimary`, `uSecondary`), intensity (`uStrength`), and material selector (`uMode`: `0.0` Soft, `0.5` Hybrid, `1.0` Liquid).
+- **Organic Caustics:** dual phase-shifted sinusoidal waves (`w1`, `w2`) composited with `BlendMode.screen`, capped at `alpha ≤ 0.34`.
+- **Chromatic Dispersion:** horizontal RGB radial offset up to `disp = 0.032` in Liquid mode produces subtle prism refraction around the primary light pool.
+- **OLED Anti-Banding Grain:** micro-dither noise (`hash(...) * 0.014..0.026`) prevents tonal banding on dark AMOLED panels.
+
+### Material Profiles (`GlassMaterialStyle`)
+
+| Profile | Rim &amp; Highlight Construction | Interior Alpha Range | Visual Role |
+| :--- | :--- | :--- | :--- |
+| **`Liquid Prism`** | 5-stop chromatic rim (`1.15px`) + curved zenith meniscus arc + bottom cyan bounce | `0.32–0.52` | High-clarity glossy crystal |
+| **`Hybrid Glass`** | 4-stop rim (`0.95px`) + refined top sheen (`0.85px`) | `0.42–0.60` | Balanced daily legibility |
+| **`Soft Opal`** | Gaussian outer bloom (`blur: 2.2`) + feathered pearl hairline (`0.75px`) | `0.48–0.66` | Diffused, borderless silk |
+
+---
+
+## 2. Atmospheric Themes &amp; HSV Palette Extraction
+
+`WallpaperGlassStage` isolates the full-bleed background inside a `RepaintBoundary`, offering 6 optimized themes (`900×1950` in `assets/wallpapers/`).
+
+<p align="center">
+  <img src="docs/promo/wallpapers_showcase.png" alt="Six curated atmospheric wallpaper themes" width="100%" />
+</p>
+
+- **Adaptive Artwork Sampling:** [MainActivity.kt](android/app/src/main/kotlin/com/sona/music/MainActivity.kt) scores album art pixels in **HSV** space and clamps saturation (`0.42..0.78`) and value (`0.48..0.72`) to derive legible `primary / secondary` accent pairs.
+- **Ambient Glaze:** the extracted palette blends into a calibrated vertical scrim over the chosen theme so artwork, dock, mini-player, and system media notification stay visually unified.
+
+---
+
+## 3. Native Audio Pipeline, Notifications &amp; Widget
+
+Audio playback and OS integration run natively in **Kotlin**, communicating with Flutter through `com.sona.music/engine` (`MethodChannel`) and `com.sona.music/events` (`EventChannel`).
+
+- **Playback Engine (`MediaPlayer`):** `AudioFocusRequest` (`AUDIOFOCUS_GAIN` / `USAGE_MEDIA`), `content://` and direct path decoding, millisecond `seekTo`, `350ms` progress events, and Bluetooth/headset transport callbacks.
+- **Media Service &amp; `MediaSession` ([SonaPlaybackService.kt](android/app/src/main/kotlin/com/sona/music/SonaPlaybackService.kt)):**
+  - `mediaPlayback` foreground service using a monochrome status-bar icon (`ic_sona_stat.xml`).
+  - **Velvety Notification Tint (`tuneAmbientBackgroundColor`):** clamps artwork accents in `HSV` (`S: 0.38..0.62`, `V: 0.22..0.36`) for guaranteed white text and icon contrast.
+  - **Styled Artwork (`buildStyledArtwork`):** renders a `512×512` rounded (`48px`) cover card with a soft vignette and luminous rim off the UI thread (`ioExecutor`).
+- **Home Widget ([SonaWidgetProvider.kt](android/app/src/main/kotlin/com/sona/music/SonaWidgetProvider.kt)):** `4×1` glass `AppWidget` backed by immutable `PendingIntent` actions (`prev`, `toggle`, `next`).
+- **Equalizer Presets:** 4 five-band presets (`Studio Glass`, `Deep Bass`, `Vocal Clarity`, `Night Ambient`) rendered via live `Cubic Bezier` curves in Settings *(currently implemented as visual/persisted profile selection)*.
+
+---
+
+## 4. Smart Library Indexing &amp; Deduplication
+
+<p align="center">
+  <img src="docs/promo/features_editorial.png" alt="Orbital discovery, smart library, and velvety notification showcase" width="100%" />
+</p>
+
+- **Multi-Volume Discovery:** combines `MediaStore.Audio.Media`, `MediaStore.Files`, and direct folder traversal across internal and removable storage volumes.
+- **Supported Formats:** `mp3`, `m4a`, `aac`, `flac`, `wav`, `ogg`, `opus`, `wma`, `amr`, `m4b`, `aiff`, `alac` while filtering system clips (`/ringtones/`, `/notifications/`, `/alarms/`, `/call_rec/`).
+- **Metadata Parsing:** reads embedded `ID3` tags and falls back to filename sanitization (stripping `[320]`, `(Official Audio)`, splitting `Artist - Title`) plus heuristic genre mapping.
+- **Silent Deduplication:** computes a fast **`SHA-256`** digest (file size + first `16KB`) alongside a canonical signature (`normalized_artist|normalized_title|duration_bucket_3s`, normalizing Arabic/Persian `ي/ك` and diacritics).
+- **Library Views ([library_screen.dart](lib/screens/library_screen.dart)):** 5 views (**Tracks**, **Artists**, **Albums**, **Genres**, **Playlists**), live multi-field search, custom playlists, and swipe actions for Favorites and Up Next.
+
+---
+
+## 5. Orbital Discovery Geometry &amp; Interaction Physics
+
+- **Parametric Arc ([orbital_similar_screen.dart](lib/screens/orbital_similar_screen.dart)):** discs are laid out along a mirrored `Quadratic Bezier` curve (`t ∈ [-0.18..1.18]`).
+- **Continuous Keyed Motion:** each node holds a persistent `ValueKey('orbit_disc_${track.id}')`; tap or vertical swipe (`|Δy| > 40` or `> 380px/s`) animates position (`440ms`, `easeOutCubic`), scale (`420ms`, `easeOutBack`), and opacity (`300ms`) simultaneously with `AnimatedSwitcher` metadata transitions.
+- **Now Playing ([now_playing_screen.dart](lib/screens/now_playing_screen.dart)):** scrubbable circular progress ring, vinyl rotation synchronized to playback state, horizontal track-switch swipe, drag-to-dismiss gesture, `ReorderableListView` queue, and sleep timer (`15/30/45/60` min).
+- **Semi-Jelly Physics (`IosPressScale`):** anisotropic X/Y squish-and-rebound curve (`sin(3πt) · e^(-6.4t)`) scaled live by the Settings elasticity slider.
+- **Morphing Dock (`FloatingGlassDock`):** exact centered bubble alignment across 5 equal slots (`widthFactor: 0.20`), mirrored automatically for RTL/LTR.
+
+---
+
+## 6. Synced Lyrics Engine (LRCLIB)
+
+- **Open API Integration:** queries **LRCLIB** natively using track title, artist, and duration — no API key, no account, no tracking.
+- **Timestamp Parsing:** maps responses to `LyricLine(text, timeMs?)`, handling both time-synced `LRC` and plain lyrics.
+- **Reading UX:** soft top/bottom `ShaderMask` fade, automatic center-tracking scroll, 3-second user-scroll yield, and **tap-to-seek** on any line.
+
+---
+
+## 7. Bilingual RTL / LTR Architecture
+
+<p align="center">
+  <img src="docs/promo/bilingual_showcase.png" alt="Native English LTR and Persian RTL architecture" width="100%" />
+</p>
+
+- **Central Dictionary ([app_strings.dart](lib/l10n/app_strings.dart)):** isolated English and Persian tables including genre localization.
+- **Complete Directional Mirroring:** live toggling in Settings flips `Directionality`, skip icons, orbital arc geometry, and dock alignment.
+- **Typography:** bundled **`Vazirmatn`** (5 weights), `FontFeature.tabularFigures()` for jitter-free timers, and optional Persian numerals (`۱۲۳`).
+- **Minimal Home ([home_screen.dart](lib/screens/home_screen.dart)):** time-aware greeting, daily mix hero, quick theme strip, auto-generated `2×2` playlist mosaics, and recent discoveries.
+
+---
+
+## 8. Render Budget &amp; Lifecycle Engineering
+
+| Engineering Technique | Primary Location | Design Goal |
 | :--- | :--- | :--- |
-| **Liquid Prism** | Chromatic prism edge (white → icy cyan → soft violet), curved top meniscus arc & crisp mirror clarity | High-contrast glossy look |
-| **Hybrid Glass** | Velvety cushion body paired with subtle top specular glint and optimal text legibility | Everyday listening |
-| **Soft Opal** | Feathered pearl-mist bloom, zero sharp borders, silk-smooth calm diffusion | Late-night & soft artwork |
+| **Isolated `BackdropFilter` Budget** | [glass_widgets.dart](lib/theme/glass_widgets.dart) | Live blur strictly on persistent dock/mini-player inside `RepaintBoundary` (`sigma ∈ [6, 14]`); zero blur inside scroll items or rings |
+| **Lazy Asset Precaching** | [main.dart](lib/main.dart) | Decodes only the active wallpaper and cover on frame 1; warms remaining themes after `2.6s` idle |
+| **Foreground Ticker Gating** | [main.dart](lib/main.dart) · [glass_widgets.dart](lib/theme/glass_widgets.dart) | `TickerMode` + `SonaGlassConfig.isForeground` halt shaders, EQ bars, and rotation immediately when backgrounded |
+| **Lightweight Transitions &amp; Debounce** | [main.dart](lib/main.dart) · [app_controller.dart](lib/state/app_controller.dart) | `190ms` `FadeTransition` between tabs, deferred initial scan (`1.8s`), and `220ms` debounced disk persistence |
+| **Leak-Safe &amp; Non-Blocking Exit** | [MainActivity.kt](android/app/src/main/kotlin/com/sona/music/MainActivity.kt) | `WeakReference<MainActivity>`, `isAlive` guards, and async daemon-thread `MediaPlayer` / `AudioFocus` release in `onDestroy()` |
 
 ---
 
-## 6 Curated Wallpapers
+## 9. Architecture, Installation &amp; Permissions
 
-<p align="center">
-  <img src="docs/promo/wallpapers_showcase.png" alt="6 Curated Sona Wallpaper Themes" width="100%" />
-</p>
+```mermaid
+flowchart LR
+    UI["Flutter UI Layer<br/>Liquid · Hybrid · Soft Opal<br/>GLSL Shader + Orbital Engine"] <-->|MethodChannel / EventChannel| BRIDGE["NativeAudioBridge<br/>com.sona.music/*"]
+    BRIDGE <--> CORE["MainActivity.kt<br/>MediaPlayer · MediaStore · HSV · LRCLIB"]
+    CORE --> SVC["SonaPlaybackService.kt<br/>Foreground mediaPlayback<br/>Velvety Notification Artwork"]
+    CORE --> WID["SonaWidgetProvider.kt<br/>4×1 Glass AppWidget"]
+    CORE --> FS[("Device Storage<br/>Multi-Volume Audio + Covers")]
+```
 
-Switch seamlessly between **Silver Aurora**, **Orbital Dawn**, **Sapphire Dunes**, **Velvet Dusk**, **Milky Way**, and **Event Horizon** from Home or Settings.
+### Download &amp; Verify Integrity
 
----
+Signed release builds (**APK Signature Scheme v2**) are distributed via **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/latest)**:
 
-## Crafted Details &amp; Key Features
-
-<p align="center">
-  <img src="docs/promo/features_editorial.png" alt="Sona v3.1.0 Editorial Feature Showcase" width="100%" />
-</p>
-
-- **Fixed Orbital Similar Discovery:** Stable `ValueKey`s let every album disc glide smoothly along the luminous bezier orbit on tap or vertical swipe, synced with `AnimatedSwitcher` editorial metadata transitions.
-- **Smart Auto-Categorized Library:** Multi-volume Android scan organizing music by **Artist, Album, Genre & Playlists** with instant search and swipe actions.
-- **Synced LRCLIB Lyrics & Tactile Playback:** Auto-scrolling centered lyrics, tap-to-seek lines, drag-to-dismiss player, reorderable queue, sleep timer, and elastic Semi-Jelly physics.
-- **Velvety Media Notification & Widget:** HSV-tuned high-contrast ambient background + rounded 512px luminous-rimmed artwork generated off the UI thread (`ioExecutor`), plus a 4×1 glass home widget and live equalizer presets.
-
----
-
-## True Bilingual UX (English LTR ⇄ Persian RTL)
-
-<p align="center">
-  <img src="docs/promo/bilingual_showcase.png" alt="Sona bilingual RTL and LTR showcase" width="100%" />
-</p>
-
----
-
-## Zero-Lag Lifecycle Engineering
-
-- **Active-only first-frame precache:** Eliminates the 16-image cold-start decode spike.
-- **Instant background freeze:** `TickerMode` + `SonaGlassConfig.isForeground` immediately halt GPU shaders, EQ bars, and disc rotation when minimized or exiting.
-- **No nested `BackdropFilter`s:** Scroll lists, orbital ring, and Similar screen use lightweight [`OpticalGlassRimPainter`](lib/theme/glass_widgets.dart).
-- **Non-blocking exit & lightweight transitions:** Crisp 190ms `FadeTransition` between tabs, debounced state persistence, and async `MediaPlayer` teardown in `onDestroy()`.
-
----
-
-## Download, Verify &amp; Build
-
-Download **[`Sona-v3.1.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/Sona-v3.1.0-signed.apk)** (55.0 MB) and **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/SHA256SUMS.txt)** from **[Releases](https://github.com/poryarastegar813-boop/sona-music/releases/tag/v3.1.0)**.
+- APK: **[`Sona-v3.1.0-signed.apk`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/Sona-v3.1.0-signed.apk)**
+- Checksum: **[`SHA256SUMS.txt`](https://github.com/poryarastegar813-boop/sona-music/releases/download/v3.1.0/SHA256SUMS.txt)**
 
 ```text
 d9bf09ea5e2701393fe4c1b41d072bacca11f5b16508bf263aa7c740d8f6f5d2  Sona-v3.1.0-signed.apk
@@ -112,6 +188,8 @@ d9bf09ea5e2701393fe4c1b41d072bacca11f5b16508bf263aa7c740d8f6f5d2  Sona-v3.1.0-si
 ```bash
 sha256sum -c SHA256SUMS.txt
 ```
+
+### Build from Source &amp; Android Permissions
 
 ```bash
 git clone https://github.com/poryarastegar813-boop/sona-music.git
@@ -122,7 +200,13 @@ flutter test
 flutter build apk --release
 ```
 
-> **Tip:** Upload [`docs/promo/social_preview.png`](docs/promo/social_preview.png) (`1280×640`) under **Settings → Social preview** for rich Open Graph cards when sharing the repository.
+| Permission | Purpose |
+| :--- | :--- |
+| `READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE` | Read-only discovery and playback of local audio files |
+| `POST_NOTIFICATIONS` | Media controls and artwork in notification shade &amp; lockscreen (Android 13+) |
+| `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Continuous background playback |
+| `INTERNET` | Fetching synced lyrics from **LRCLIB** on demand only |
+| `WAKE_LOCK` | Uninterrupted playback while screen is off |
 
 ---
 
@@ -136,6 +220,7 @@ flutter build apk --release
   <a href="LICENSE">MIT License</a>
 </p>
 
-<sub>Crafted with obsession for glass optics and audio engineering — <strong>Sona v3.1.0</strong></sub>
+<sub>Open Graph card (<code>1280×640</code>): <a href="docs/promo/social_preview.png"><code>docs/promo/social_preview.png</code></a></sub><br />
+<sub><strong>Sona · سُنا</strong> — Optical glass UI &amp; native audio architecture for Android</sub>
 
 </div>
